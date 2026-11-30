@@ -13,7 +13,8 @@ import { notFound } from 'next/navigation';
 import { asUser, requirePage } from '@/lib/auth';
 import { isUuid } from '@/lib/http';
 import { getProviders } from '@/lib/providers';
-import { contractPdfUrl, priorBilled, quoteUrl } from '@/lib/quotes';
+import { contractPdfUrl, priorBilled, quoteUrl, recorderEmails, waitingLots } from '@/lib/quotes';
+import { officeRecordText } from '@flake/core/agreement';
 import { quoteShare } from '@/lib/share';
 import { rationAreas } from '@/lib/salt-policy';
 import { seasonTerms } from '@/lib/season-terms';
@@ -50,6 +51,9 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
   // Which signed agreement prices this winter's storms (issue 157), when there's more than one.
   const standing = contractStanding(contracts.filter((k) => k.status === 'accepted'), new Date(), ctx.tenant.timezone);
   const inForceId = contracts.find((k) => k.status === 'accepted' && k.season === standing?.inForce)?.id;
+  // Who recorded an agreement made outside Flake (issue 246), and how many lots share each waiting quote link.
+  const recorders = await recorderEmails(contracts.map((k) => k.office_recorded_by));
+  const waitingOnLink = await waitingLots(ctx.tenantId, contracts.filter((k) => k.status === 'draft' || k.status === 'sent').map((k) => k.quote_token_hash));
   const priors = await Promise.all(contracts.map((k) => (k.status === 'void' || k.status === 'declined' ? null : priorBilled(k))));
   return (
     <>
@@ -61,7 +65,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2"><fieldset disabled={!canEdit} className={canEdit ? 'contents' : 'view-only contents'}><SiteEditor site={JSON.parse(JSON.stringify(s))} pins={JSON.parse(JSON.stringify(pins))} layers={tiles.layers()} /></fieldset><SiteWalk siteId={s.id} canEdit={canEdit} tz={ctx.tenant.timezone} season={quotingSeason(new Date(), ctx.tenant.timezone)} items={walk.map((w) => ({ id: w.id, season: w.season, kind: w.kind, note: w.note, has_photo: Boolean(w.photo_path), taken_at: w.taken_at }))} /><RationAreas siteId={s.id} canEdit={canEdit} initial={(await rationAreas([s.id])).get(s.id) ?? []} /></div>
         <div className="space-y-4">
-        {await (async () => { const r = (await asUser(ctx, (tx) => seasonTerms(tx, ctx.tenant.timezone))).rows.find((x) => x.site_id === s.id); return r ? <p className="mb-2 rounded-md bg-tint p-2 text-sm" data-testid="site-season-terms">This season: {r.included ? `${r.pushes} of ${r.included} included pushes used` : `${r.pushes} pushes`}{r.minimum_cents ? `, ${money(r.billed_cents)} billed of the ${money(r.minimum_cents)} minimum` : ''}.</p> : null; })()}<ContractList contracts={JSON.parse(JSON.stringify(contracts.map((k, n) => ({ id: k.id, status: k.status, season: k.season, services: k.services, salt_pricing: k.salt_pricing, accepted_name: k.accepted_name, accepted_at: k.accepted_at, created_at: k.created_at, installments_billed: k.installments_billed, quote_url: quoteUrl(k), quote_share: quoteUrl(k) ? quoteShare(ctx.tenant.name, quoteUrl(k)!, c.phone_e164) : null, decline_reason: k.decline_reason, prior: priors[n], in_force: k.id === inForceId && (contracts.filter((x) => x.status === 'accepted').length > 1 || standing?.tone === 'amber') }))))} canEdit={canEdit} pdf={pdf} />
+        {await (async () => { const r = (await asUser(ctx, (tx) => seasonTerms(tx, ctx.tenant.timezone))).rows.find((x) => x.site_id === s.id); return r ? <p className="mb-2 rounded-md bg-tint p-2 text-sm" data-testid="site-season-terms">This season: {r.included ? `${r.pushes} of ${r.included} included pushes used` : `${r.pushes} pushes`}{r.minimum_cents ? `, ${money(r.billed_cents)} billed of the ${money(r.minimum_cents)} minimum` : ''}.</p> : null; })()}<ContractList contracts={JSON.parse(JSON.stringify(contracts.map((k, n) => ({ id: k.id, status: k.status, season: k.season, services: k.services, salt_pricing: k.salt_pricing, accepted_name: k.accepted_name, accepted_at: k.accepted_at, created_at: k.created_at, office: k.office_recorded ? officeRecordText({ office_method: k.office_method, office_recorded_by: recorders.get(k.office_recorded_by ?? '') ?? null, accepted_at: k.accepted_at, accepted_name: k.accepted_name }, ctx.tenant.timezone) : null, lots: k.quote_token_hash ? waitingOnLink.get(k.quote_token_hash) ?? 1 : 1, installments_billed: k.installments_billed, quote_url: quoteUrl(k), quote_share: quoteUrl(k) ? quoteShare(ctx.tenant.name, quoteUrl(k)!, c.phone_e164) : null, decline_reason: k.decline_reason, prior: priors[n], in_force: k.id === inForceId && (contracts.filter((x) => x.status === 'accepted').length > 1 || standing?.tone === 'amber') }))))} canEdit={canEdit} canRecord={ctx.role === 'owner'} tz={ctx.tenant.timezone} customer={c.name} pdf={pdf} />
         {/* A retired lot can't be quoted; restore it first. */}
         {/* With a signed contract in force, a new quote is the rare case: one line until wanted (UX pass, Nov 23). */}
         {s.active && canEdit ? <div id="quote" className="scroll-mt-20"><Fold folded={Boolean(inForceId)} label="Send a new quote" hash="quote" testId="quote-fold"><NewQuote siteId={s.id} defaultSeason={quotingSeason(new Date(), ctx.tenant.timezone)} saltCents={((ctx.tenant.rate_card as { salt_bag_cents?: number }).salt_bag_cents) ?? 1800} signedSeasons={contracts.filter((k) => k.status === 'accepted').map((k) => k.season)} defaultTrigger={await defaultTrigger(ctx.tenantId)} suggested={suggested} /></Fold></div> : null}

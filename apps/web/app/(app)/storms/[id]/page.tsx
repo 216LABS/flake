@@ -30,7 +30,7 @@ export default async function StormPage({ params }: { params: Promise<{ id: stri
         <Link className={buttonVariants({ variant: live.storm.status === 'active' ? 'ghost' : 'outline', size: live.storm.status === 'active' ? 'sm' : 'md' })} href={`/billing?storm=${id}`}>Billing</Link>
         <Link className={buttonVariants({ variant: live.storm.status === 'active' ? 'ghost' : 'outline', size: live.storm.status === 'active' ? 'sm' : 'md' })} href={`/storms/${id}/pay`}>Sub pay</Link>
       </> : null} />
-      <StormBoard stormId={id} tz={ctx.tenant.timezone} initial={JSON.parse(JSON.stringify(live))} layers={tiles.layers()} canEdit={ctx.role !== 'viewer'} canText={canTextFrom(ctx.tenant)} sites={sites} />
+      <StormBoard stormId={id} tz={ctx.tenant.timezone} initial={JSON.parse(JSON.stringify(live))} layers={tiles.layers()} canEdit={ctx.role !== 'viewer'} canText={canTextFrom(ctx.tenant)} company={ctx.tenant.name} sites={sites} />
     </>
   );
 }

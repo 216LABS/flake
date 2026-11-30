@@ -19,6 +19,8 @@ import { liveStorms } from '@/lib/live';
 import { ButtonLink, entityLink } from '@/components/links';
 import { LiveBanner } from '../storms/live-banner';
 import { HowItWorks } from './how-it-works';
+import { IdleStorm } from '../storms/idle-storm';
+import { idleStorms, NUDGE_HOURS } from '@/lib/idle-storms';
 
 export const metadata = { title: 'Dashboard' };
 
@@ -90,15 +92,20 @@ export default async function Dashboard() {
   const rateChecked = ctx.role === 'owner' ? Boolean(await getSetting(`setup.rate:${t.id}`)) : false;
   // Snow alerts reach the owner by push even while the company's email and texts are off (D19), but only on a phone
   // that turned them on. Without it, the first trigger alert waits on this dashboard unseen.
-  const pushReady = ctx.role === 'owner' && Boolean((await getProviders()).push.publicKey);
+  const pushKey = Boolean((await getProviders()).push.publicKey);
+  const pushReady = ctx.role === 'owner' && pushKey;
   const pushOn = pushReady ? (await serviceDb().select({ id: push_subscription.id }).from(push_subscription).where(and(eq(push_subscription.tenant_id, t.id), eq(push_subscription.user_id, ctx.userId))).limit(1)).length > 0 : false;
+  // Issue 244: no owner's or dispatcher's phone has alerts on, so a 3 AM trigger waits on this page unseen.
+  const [{ staffPhones } = { staffPhones: 0 }] = canEdit && pushKey ? (await serviceDb().execute(sql`select count(*)::int as "staffPhones" from push_subscription p join membership m on m.user_id = p.user_id and m.tenant_id = p.tenant_id
+    where p.tenant_id = ${t.id} and m.role in ('owner', 'dispatcher')`)) as unknown as { staffPhones: number }[] : [{ staffPhones: 1 }];
+  const noAlertPhones = canEdit && pushKey && staffPhones === 0;
   const setup: { done: boolean; text: string; href: string; more?: { text: string; href: string }; optional?: boolean }[] = ctx.role !== 'owner' ? [] : [
     { done: Boolean(t.business_legal_name?.trim()) && hasAddress, text: 'Add your legal business name and address', href: can.sms ? '/settings?tab=sms' : '/settings?tab=company' },
     { done: rateChecked, text: 'Check your prices. Flake starts with typical ones.', href: '/settings?tab=rate' },
     { done: data.customers[0]!.n > 0, text: data.customers[0]!.all ? 'Add a customer' : 'Add your first customer and lot', href: '/customers/new', more: { text: 'Have a list? Import it', href: '/customers/import' } },
     { done: data.crew[0]!.n > 0, text: 'Add your drivers', href: '/settings?tab=crew', more: { text: 'Have a list? Import it', href: '/settings/crew-import' } },
     { done: data.routed[0]!.n > 0, text: 'Put your lots on a route, so a storm knows where to go', href: '/routes' },
-    ...(pushReady ? [{ done: pushOn, text: 'Turn on snow alerts on your phone, so a trigger reaches you at 3 AM', href: '/settings?tab=alerts' }] : []),
+    ...(pushReady ? [{ done: pushOn, text: 'Turn on snow alerts on your phone (needed: a trigger has to reach you at 3 AM)', href: '/settings?tab=alerts' }] : []),
     ...(can.payments ? [{ done: Boolean(t.stripe_charges_enabled), text: 'Connect Stripe to get paid by card or bank', href: '/settings?tab=payments' }] : []),
     // Without Stripe, a customer's bill only says "pay the way you usually do" until this is filled in (issue 216).
     ...(!t.stripe_charges_enabled ? [{ done: Boolean(t.pay_instructions?.trim()), text: 'Tell customers how to pay you (check to, Zelle, Venmo...)', href: '/settings?tab=payments' }] : []),
@@ -107,7 +114,9 @@ export default async function Dashboard() {
   ];
   const quotes = data.pendingQuotes[0]!.n;
   const step = data.customers[0]!.n === 0 ? 0 : data.routed[0]!.n === 0 ? 1 : data.storms.n === 0 ? 2 : 3;
-  const needs = Boolean(requests.length || renewNow || insurance.length || lowSalt.length || data.service.length);
+  // Storms running 12 h with nothing done on them (issue 249).
+  const idle = canEdit ? await idleStorms({ tenantId: ctx.tenantId, hours: NUDGE_HOURS }) : [];
+  const needs = Boolean(noAlertPhones || requests.length || renewNow || insurance.length || lowSalt.length || data.service.length);
   const showSetup = setup.some((s) => !s.done && !s.optional);
   return (
     <>
@@ -115,12 +124,13 @@ export default async function Dashboard() {
       {/* (a) The storm being worked, first (issues 187, 188). */}
       <LiveBanner storms={data.live} />
       {/* Things that are wrong right now: the sentence, then one button. */}
+      {idle.map((s) => <IdleStorm key={s.id} id={s.id} name={s.name} hours={Math.floor((Date.now() - Date.parse(s.started_at)) / 3600_000)} />)}
       {usage?.near_limit ? <Notice tone="danger" testId="usage-warning" text={`Storage is nearly full (${usage.files_mb} of ${usage.files_limit_mb} MB of files, ${usage.db_mb} of ${usage.db_limit_mb} MB of database).`} action={<ButtonLink size="sm" href="/settings?tab=system">See details</ButtonLink>} /> : null}
       {failedMessages ? <Notice tone="danger" testId="messages-failed" text={`${failedMessages === 1 ? '1 message' : `${failedMessages} messages`} could not be sent in the last 24 hours. ${retrying ? 'Flake is still retrying.' : 'Flake has stopped retrying. Check the address, then send again from the driver or customer.'}`} action={<ButtonLink size="sm" href="/settings?tab=system">See why</ButtonLink>} /> : null}
       {rejectedMessages ? <Notice tone="warn" testId="messages-rejected" text={`${rejectedMessages === 1 ? '1 message was' : `${rejectedMessages} messages were`} not delivered because the email address or phone number was rejected. Fix it on the driver or customer, and route links go out again.`} action={<ButtonLink size="sm" href="/settings?tab=system">See which</ButtonLink>} /> : null}
       {canEdit && data.customers[0]!.n > 0 && data.routed[0]!.n === 0 ? <Notice tone="info" testId="needs-route" text="Next: put your lots on a route. A storm sends each route to one truck." action={<ButtonLink size="sm" variant="accent" href="/routes">Open Routes</ButtonLink>} /> : null}
       {/* Issue 171: every company starts with sending off; say so where the office looks first. */}
-      {canEdit && !ctx.tenant.outbound_enabled ? <Notice tone="info" testId="sending-off" text="Flake isn't sending email or texts for your company yet, so bills, quotes and notices stay inside Flake. 216LABS turns sending on when your company is approved. Until then, share links yourself: each quote, bill and driver page has one." /> : null}
+      {canEdit && !ctx.tenant.outbound_enabled ? <Notice tone="info" testId="sending-off" text="Flake isn't sending email or texts to your customers or drivers yet, so bills, quotes and notices stay inside Flake. 216LABS turns sending on when your company is approved. Until then, share links yourself: each quote, bill and driver page has one. Snow and late-lot alerts still reach your own team." /> : null}
       {/* A brand-new company has no lots, so no forecast to show yet: say what comes first instead of "unavailable" (issue 129). */}
       {data.customers[0]!.n === 0 ? (
         <section className="mb-6 rounded-md bg-slate-950 p-5 text-white" data-testid="first-run">
@@ -194,6 +204,7 @@ export default async function Dashboard() {
             <section data-testid="needs-you">
               <Eyebrow className="mb-2">Needs you today</Eyebrow>
               <div className="grid gap-3 md:grid-cols-2">
+                {noAlertPhones ? <ActionCard title="Nobody gets snow alerts on their phone" testId="no-alert-phones" tone="warn" body="You won't hear about snow at 3 AM unless you turn on phone alerts. It takes a minute, and Send a test alert shows it works." action={<ButtonLink size="sm" variant="accent" href="/settings?tab=alerts" data-testid="no-alert-phones-open">Turn on phone alerts</ButtonLink>} /> : null}
                 {requests.length ? (
                   <ActionCard title="Customers asking for a visit" testId="visit-requests" body="They asked from their records page in the last week." action={<ButtonLink size="sm" href="/storms">Go to storms</ButtonLink>}>
                     {/* Three at most, each note cut short, so a busy week doesn't push the rest of the page off screen. */}

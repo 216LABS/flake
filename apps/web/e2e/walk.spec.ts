@@ -86,9 +86,10 @@ test('walk every office screen and use its main control', async ({ page }) => {
   await page.getByTestId('assign-driver').selectOption({ index: 1 });
   await expect(page.getByTestId('run-column')).not.toContainText('No driver');
   await page.getByTestId('publish').click();
-  await page.getByTestId('confirm-yes').click();
-  await expect(page.getByTestId('publish')).toHaveCount(0);
-  await expect(page.getByTestId('show-link')).toBeVisible();
+  // This driver can't get a text from Flake, so Send routes lists who to text by hand instead of sending nothing (issue 248).
+  await expect(page.getByTestId('hand-out')).toBeVisible();
+  await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('show-link').first()).toBeVisible();
 
   // Dev tools: every page answers and shows real content.
   await page.goto('/dev');

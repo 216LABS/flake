@@ -18,6 +18,7 @@ import { generateDrafts } from './billing';
 import { log } from './log';
 import { requireCoveredSubs } from './subs';
 import { stampStormBranch, yardForRoute } from './branches';
+import { idleStorms, NUDGE_HOURS } from './idle-storms';
 
 export interface Ctx { userId: string; tenantId: string; branchIds?: string[] | null }
 
@@ -497,6 +498,19 @@ export async function reopenStorm(ctx: Ctx, stormId: string) {
   });
 }
 
+/**
+ * The office texted or copied a route link from its own phone (issue 248). Flake sent nothing, so this is not a publish
+ * and no message is logged: it only lets the board say "Shared, not opened" and the late check know the driver has it.
+ */
+export async function markRunShared(ctx: Ctx, runId: string) {
+  return withUser(ctx.userId, async (tx) => {
+    await requireActiveStorm(tx, { runId });
+    const [r] = await tx.update(storm_run).set({ shared_by_hand_at: new Date().toISOString(), shared_by_hand_by: ctx.userId }).where(eq(storm_run.id, runId)).returning({ id: storm_run.id, shared_at: storm_run.shared_by_hand_at });
+    if (!r) throw new HttpError(404, 'Run not found');
+    return r;
+  });
+}
+
 export async function revokeRunLink(ctx: Ctx, runId: string) {
   const link = newLink();
   const [old] = await withUser(ctx.userId, (tx) => tx.select({ hash: storm_run.link_token_hash, crewId: storm_run.crew_id }).from(storm_run).where(eq(storm_run.id, runId)));
@@ -619,11 +633,11 @@ export async function stormLive(ctx: Ctx & { timezone: string; role: 'owner' | '
     }
     const pos = positionByRun.get(run.id);
     return {
-      id: run.id, pass: run.pass, name: r?.name ?? (crew?.sub_company_id ? data.subNames.get(crew.sub_company_id) : null) ?? 'Run', truck_id: run.truck_id, crew: crew ? { id: crew.id, name: crew.name, kind: crew.kind, callout_reply: crew.callout_reply_at && Date.parse(crew.callout_reply_at) >= started ? crew.callout_reply : null, reachable: textable.has(crew.phone_e164), reach: { email: false, text: textable.has(crew.phone_e164) } } : null,
+      id: run.id, pass: run.pass, name: r?.name ?? (crew?.sub_company_id ? data.subNames.get(crew.sub_company_id) : null) ?? 'Run', truck_id: run.truck_id, crew: crew ? { id: crew.id, name: crew.name, kind: crew.kind, callout_reply: crew.callout_reply_at && Date.parse(crew.callout_reply_at) >= started ? crew.callout_reply : null, reachable: textable.has(crew.phone_e164), reach: { email: false, text: textable.has(crew.phone_e164) }, phone: ctx.role !== 'viewer' ? crew.phone_e164 : null } : null,
       // Hours on shift and rest before it (issue 235), while the storm runs.
       fatigue: crew ? tired.get(crew.id) ?? null : null,
-      driver_status: driverStatus({ crew: Boolean(crew), reply: crew?.callout_reply_at && Date.parse(crew.callout_reply_at) >= started ? crew.callout_reply : null, asked: Boolean(crew?.phone_e164 && asked.has(crew.phone_e164)), opened: Boolean(run.link_opened_at) }),
-      published_at: run.published_at, started_at: run.started_at, opened_at: run.link_opened_at, // The link exists from the start; showing a QR in person shouldn't need Publish, which messages the crew (issue 58).
+      driver_status: driverStatus({ crew: Boolean(crew), reply: crew?.callout_reply_at && Date.parse(crew.callout_reply_at) >= started ? crew.callout_reply : null, asked: Boolean(crew?.phone_e164 && asked.has(crew.phone_e164)), opened: Boolean(run.link_opened_at), shared: Boolean(run.shared_by_hand_at) }),
+      published_at: run.published_at, started_at: run.started_at, opened_at: run.link_opened_at, shared_at: run.shared_by_hand_at, // The link exists from the start; showing a QR in person shouldn't need Publish, which messages the crew (issue 58).
       link: ctx.role !== 'viewer' ? runLink(run) : null, stops,
       position: pos ? { lat: pos.lat, lon: pos.lon, at: pos.device_at } : null,
     };
@@ -649,12 +663,15 @@ export async function stormLive(ctx: Ctx & { timezone: string; role: 'owner' | '
     crew_report: crewPhones.filter((c) => asked.has(c.phone ?? '') || boards.some((b) => b.crew?.id === c.id) || handoffs.some((h) => h.from === c.id || h.to === c.id)).map((c) => ({
       id: c.id, name: c.name, asked: asked.has(c.phone ?? ''),
       reply: data.runs.find((x) => x.crew?.id === c.id)?.crew?.callout_reply_at && Date.parse(data.runs.find((x) => x.crew?.id === c.id)!.crew!.callout_reply_at!) >= started ? data.runs.find((x) => x.crew?.id === c.id)!.crew!.callout_reply : null,
-      no_show: boards.some((b) => b.crew?.id === c.id && (b.driver_status === 'no_reply' || b.driver_status === 'not_opened' || b.driver_status === 'declined')),
+      no_show: boards.some((b) => b.crew?.id === c.id && (b.driver_status === 'no_reply' || b.driver_status === 'not_opened' || b.driver_status === 'shared_not_opened' || b.driver_status === 'declined')),
       handed_off: handoffs.filter((h) => h.from === c.id).length, took_over: handoffs.filter((h) => h.to === c.id).length,
     })),
     counts: { done: all.filter((x) => x.status === 'done').length, open: all.filter((x) => ['open', 'enroute', 'problem'].includes(x.status)).length, onsite: all.filter((x) => x.status === 'onsite').length, skipped: all.filter((x) => x.status === 'skipped').length, late: all.filter((x) => x.late).length, total: all.length },
     // That storm's weather, and while it runs, the live forecast for its lots too (issue 45).
     weather: data.s.status === 'active' ? await tenantWeatherHeader(ctx.tenantId, siteIds) : null,
     storm_weather: await stormWeather(ctx.tenantId, data.s, siteIds),
+    // Running 12 h with nothing done on it (issue 249): the board asks whether to close it.
+    idle: data.s.status === 'active' && !data.visits.length && now - started > NUDGE_HOURS * 3600_000
+      ? (await idleStorms({ tenantId: ctx.tenantId, hours: NUDGE_HOURS })).some((x) => x.id === stormId) : false,
   };
 }

@@ -54,7 +54,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
           <button type="submit" className={buttonVariants({ variant: 'outline' })}>Show</button>
         </form>
       ) : null}
-      {onlyWaiting ? <p className="mb-2 text-sm text-muted" data-testid="waiting-filter">Customers with a quote waiting for a signature. <ButtonLink variant="ghost" size="sm" href="/customers">Show all</ButtonLink></p> : null}
+      {onlyWaiting ? <p className="mb-2 text-sm text-muted" data-testid="waiting-filter">Customers with a quote waiting for a signature. Signed on paper or agreed by phone? Open the customer and press Mark signed. <ButtonLink variant="ghost" size="sm" href="/customers">Show all</ButtonLink></p> : null}
       {q ? <p className="mb-2 text-sm text-muted" data-testid="customer-search-count">{found.length === 1 ? '1 customer matches' : `${found.length} customers match`} &ldquo;{params.q}&rdquo;. <ButtonLink variant="ghost" size="sm" href={showArchived ? '/customers?archived=1' : '/customers'}>Clear search</ButtonLink></p> : null}
       {customers.length ? (
         <Table stack data-testid="customers-table">

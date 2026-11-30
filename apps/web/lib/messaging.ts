@@ -85,16 +85,30 @@ async function failed(id: string, err: unknown): Promise<false> {
 }
 
 /**
- * internal: mail to 216LABS itself (feedback to ADMIN_EMAILS), which goes whether or not the company's sending is on.
+ * Whether an address belongs to someone signed in to this company with a role that gets office alerts (see alertStaff).
+ * Checked when the email goes, not when it was queued, so a person removed from the team in between gets nothing (issue 244).
  */
-export async function sendEmail(t: TenantRow, opts: { to: string; template: string; subject: string; text: string; key: string; related?: Record<string, unknown>; attachments?: { filename: string; content: Uint8Array }[]; fromName?: string; replyTo?: string | null; lang?: 'en' | 'es'; internal?: boolean }): Promise<boolean> {
+export async function isStaffAddress(tenantId: string, email: string): Promise<boolean> {
+  const rows = (await serviceDb().execute(sql`
+    select 1 from membership m join auth.users u on u.id = m.user_id
+    where m.tenant_id = ${tenantId} and lower(u.email) = lower(${email}) and m.role in ('owner', 'dispatcher', 'branch_manager', 'field_lead') limit 1`)) as unknown as unknown[];
+  return rows.length > 0;
+}
+
+/**
+ * internal: mail to 216LABS itself (feedback to ADMIN_EMAILS), which goes whether or not the company's sending is on.
+ * staff: an office alert to the company's own signed-in team (issue 244). It goes with sending off too, but only to an
+ * address that is a member of this company; anything else is held by the switch like any other email.
+ */
+export async function sendEmail(t: TenantRow, opts: { to: string; template: string; subject: string; text: string; key: string; related?: Record<string, unknown>; attachments?: { filename: string; content: Uint8Array }[]; fromName?: string; replyTo?: string | null; lang?: 'en' | 'es'; internal?: boolean; staff?: boolean }): Promise<boolean> {
   // Every email ends with who sent it, how to reach them, and how to stop (a pass found them bare).
   const a = t.address as { line1?: string; city?: string; state?: string; zip?: string } | null;
   const address = a?.line1 ? [a.line1, [a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : null;
   const text = `${opts.text}${emailFooter(opts.template, { name: t.name, phone: t.contact_phone, email: t.contact_email, address }, opts.lang)}`;
   const id = await reserve(t, 'email', opts.to, opts.template, text, `email:${opts.key}`, opts.related ?? null);
   if (!id) return false;
-  if (!opts.internal && !outboundOn(t)) return finish(id, BLOCKED, null).then(() => false);
+  const exempt = opts.internal || (opts.staff === true && (await isStaffAddress(t.id, opts.to)));
+  if (!exempt && !outboundOn(t)) return finish(id, BLOCKED, null).then(() => false);
   try {
     const { email } = await getProviders();
     const res = await email.send({ fromName: opts.fromName ?? t.name, replyTo: opts.replyTo === undefined ? t.contact_email : opts.replyTo, to: opts.to, subject: opts.subject, text, idempotencyKey: opts.key, attachments: opts.attachments });
@@ -114,7 +128,8 @@ export interface PartyMessage {
   /** A crew member's language, for the crew messages that have a Spanish version (issue 151). */
   lang?: 'en' | 'es';
 }
-export interface Party { phone?: string | null; email?: string | null; wantsSms?: boolean | null; wantsEmail?: boolean | null }
+/** staff: the email is an office alert to the company's own team (issue 244). Texts are never exempt. */
+export interface Party { phone?: string | null; email?: string | null; wantsSms?: boolean | null; wantsEmail?: boolean | null; staff?: boolean }
 
 /**
  * The safe way to send from inside other work. A provider outage retries this job and can't fail the caller, and
@@ -190,7 +205,6 @@ export async function sendOfficePush(tenantId: string, msg: OfficePush) {
   if (failure) throw failure;
 }
 
-/** Tells owners and dispatchers something needs a look: push, email, and a text to the company phone. */
 /**
  * Text someone outside the office typed (a customer's decline note, an inbound text, a driver's problem note), made safe
  * to put in an alert: tags and control characters out, spaces collapsed. An email carrying a <script> tag in its text
@@ -211,12 +225,14 @@ export async function notifyOffice(t: TenantRow, n: { headline: string; subject?
   const subject = plainText(n.subject ?? n.headline, 120);
   const vars = { headline, link: n.link };
   await queuePush(t.id, { title: 'Flake', body: subject, url: new URL(n.link).pathname, key: n.key, related: n.related });
-  for (const s of staff) await queueNotify(t.id, { email: s.email }, { template: 'owner_alert', vars, subject, key: `${n.key}:${s.email}`, related: n.related });
+  // The team's own inboxes get this even while the company's sending is off (issue 244). The company phone is a text,
+  // which stays behind the switch like every other text.
+  for (const s of staff) await queueNotify(t.id, { email: s.email, staff: true }, { template: 'owner_alert', vars, subject, key: `${n.key}:${s.email}`, related: n.related });
   if (t.contact_phone) await queueNotify(t.id, { phone: t.contact_phone }, { template: 'owner_alert', vars, subject, key: `${n.key}:phone`, related: n.related });
 }
 
 /** Sends over each channel the recipient can get. Email is the always-available fallback. */
-export async function notifyParty(t: TenantRow, party: { phone?: string | null; email?: string | null; wantsSms?: boolean | null; wantsEmail?: boolean | null }, msg: {
+export async function notifyParty(t: TenantRow, party: Party, msg: {
   template: TemplateKey;
   vars: Record<string, string | number>;
   subject: string;
@@ -237,7 +253,7 @@ export async function notifyParty(t: TenantRow, party: { phone?: string | null; 
     }
   }
   if (party.email && party.wantsEmail !== false) {
-    sent.email = await sendEmail(t, { to: party.email, template: msg.template, subject: msg.subject, text: renderTemplate(msg.template, vars, msg.lang).replace(/\s*(Reply STOP to opt out|Responde STOP para no recibir más)\.?/i, ''), key: msg.key, related: msg.related, lang: msg.lang });
+    sent.email = await sendEmail(t, { to: party.email, template: msg.template, subject: msg.subject, text: renderTemplate(msg.template, vars, msg.lang).replace(/\s*(Reply STOP to opt out|Responde STOP para no recibir más)\.?/i, ''), key: msg.key, related: msg.related, lang: msg.lang, staff: party.staff === true && msg.template === 'owner_alert' });
   }
   return sent;
 }

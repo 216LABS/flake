@@ -14,6 +14,7 @@
     "test:db": "pnpm --filter @flake/db test:db",
     "test:integration": "pnpm --filter @flake/web test:integration",
     "test:e2e": "pnpm --filter @flake/web test:e2e",
+    "drill:weather": "pnpm --filter @flake/web drill:weather",
     "db:start": "node scripts/db-start.mjs",
     "db:stop": "pnpm --filter @flake/db exec supabase stop",
     "db:reset": "pnpm --filter @flake/db exec supabase db reset",

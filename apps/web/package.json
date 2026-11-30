@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "seed:demo": "tsx --env-file=.env.local scripts/seed-demo.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "drill:weather": "vitest run --config vitest.integration.config.ts test/weather-drill.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

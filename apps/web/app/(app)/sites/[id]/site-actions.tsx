@@ -8,6 +8,7 @@ import { quotableSeasons } from '@flake/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useConfirm } from '@/components/confirm';
+import { RecordAgreement } from '@/components/record-agreement';
 import { api, dollarsToCents } from '@/lib/client';
 import { scopeLine, type PriorBilled } from '@/lib/scope';
 
@@ -143,12 +144,12 @@ export function NewQuote({ siteId, defaultSeason, saltCents, signedSeasons = [],
   );
 }
 
-export interface ContractRow { id: string; status: string; season: string; services: any[]; salt_pricing: any; accepted_name: string | null; accepted_at: string | null; created_at: string | null; installments_billed: number; quote_url?: string | null; quote_share?: Share | null; decline_reason?: string | null; prior?: PriorBilled | null; in_force?: boolean }
+export interface ContractRow { id: string; status: string; season: string; services: any[]; salt_pricing: any; accepted_name: string | null; accepted_at: string | null; created_at: string | null; installments_billed: number; office?: string | null; lots?: number; quote_url?: string | null; quote_share?: Share | null; decline_reason?: string | null; prior?: PriorBilled | null; in_force?: boolean }
 
 const TONE: Record<string, 'green' | 'amber' | 'gray' | 'blue' | 'red'> = { accepted: 'green', sent: 'blue', draft: 'amber', void: 'gray', declined: 'red' };
 
 /** What each contract says, and what the office can still do with it: resend a quote, or void it. */
-export function ContractList({ contracts, canEdit, pdf }: { contracts: ContractRow[]; canEdit: boolean; pdf: string | null }) {
+export function ContractList({ contracts, canEdit, canRecord = false, tz = 'America/New_York', customer, pdf }: { contracts: ContractRow[]; canEdit: boolean; canRecord?: boolean; tz?: string; customer?: string; pdf: string | null }) {
   const router = useRouter();
   const [ask, dialog] = useConfirm();
   const [links, setLinks] = useState<Record<string, { url: string; share?: Share }>>({});
@@ -176,7 +177,8 @@ export function ContractList({ contracts, canEdit, pdf }: { contracts: ContractR
             <div className="flex flex-wrap items-center gap-2"><Badge tone={TONE[k.status] ?? 'gray'}>{k.status === 'sent' ? 'quote sent' : k.status}</Badge><span className="font-medium">{k.season}</span>{k.in_force ? <Badge tone="blue" data-testid="in-force">prices storms this winter</Badge> : null}</div>
             <ul className="mt-1 text-ink-2">{k.services.map((s, i) => <li key={i}>{scopeLine(s, k.salt_pricing, k.prior)}</li>)}</ul>
             {k.status === 'declined' ? <div className="text-ink-2" data-testid="declined-note">Declined by the customer{k.decline_reason ? `: "${k.decline_reason}"` : '.'} Send a new quote to try again.</div> : null}
-            {k.accepted_name ? <div className="text-muted">Signed by {k.accepted_name}{k.installments_billed ? `. ${k.installments_billed} installment${k.installments_billed === 1 ? '' : 's'} billed.` : '.'}</div> : null}
+            {k.office ? <div className="text-muted" data-testid="office-recorded">{k.office}{k.installments_billed ? ` ${k.installments_billed} installment${k.installments_billed === 1 ? '' : 's'} billed.` : ''}</div>
+              : k.accepted_name ? <div className="text-muted">Signed by {k.accepted_name}{k.installments_billed ? `. ${k.installments_billed} installment${k.installments_billed === 1 ? '' : 's'} billed.` : '.'}</div> : null}
             {links[k.id] ? <><Input readOnly value={links[k.id]!.url} className="mt-1" data-testid="resent-url" aria-label="New quote link" onFocus={(e) => e.target.select()} /><div className="mt-1 flex flex-wrap items-center gap-2"><CopyLink url={links[k.id]!.url} testId="contract-copy" />{links[k.id]!.share ? <TextIt share={links[k.id]!.share!} testId="contract-text-it" /> : null}</div></>
               : k.quote_url ? <><Input readOnly value={k.quote_url} className="mt-1" data-testid="quote-link" aria-label="Quote link" onFocus={(e) => e.target.select()} /><div className="mt-1 flex flex-wrap items-center gap-2"><CopyLink url={k.quote_url} testId="contract-copy" />{k.quote_share ? <TextIt share={k.quote_share} testId="contract-text-it" /> : null}</div></> : null}
             {canEdit && k.status !== 'void' ? (
@@ -185,6 +187,8 @@ export function ContractList({ contracts, canEdit, pdf }: { contracts: ContractR
                   const out = await api<{ url: string; share?: Share }>(`/api/contracts/${k.id}/resend`, { method: 'POST' });
                   setLinks((all) => ({ ...all, [k.id]: out }));
                 })}>{k.status === 'draft' ? 'Send' : 'Resend'}</Button> : null}
+                {/* Signed on paper or agreed by phone (issue 246). Owners only. */}
+                {canRecord && (k.status === 'draft' || k.status === 'sent') ? <RecordAgreement contractId={k.id} tz={tz} customer={customer} lots={k.lots} /> : null}
                 <Button size="sm" variant="ghost" disabled={busy} data-testid="contract-void" onClick={async () => {
                   const signed = k.status === 'accepted';
                   const ok = await ask({

@@ -211,7 +211,7 @@ async function SystemTab(tenantId: string, tz: string, email: string | null, can
       {isOutboundAdmin(email) || (isPlatformAdmin(email) && (await saltOrderingReady())) ? (
         <Card className="max-w-2xl">
           <h2 className="font-semibold">216LABS</h2>
-          {isOutboundAdmin(email) ? <p className="mt-2"><ButtonLink size="sm" href="/admin/sending" data-testid="admin-sending-link">Which companies Flake sends for</ButtonLink></p> : null}
+          {isOutboundAdmin(email) ? <p className="mt-2 flex flex-wrap gap-2"><ButtonLink size="sm" href="/admin/sending" data-testid="admin-sending-link">Which companies Flake sends for</ButtonLink><ButtonLink size="sm" href="/admin/companies" data-testid="admin-companies-link">Every company at a glance</ButtonLink></p> : null}
           {isPlatformAdmin(email) && (await saltOrderingReady()) ? <p className="mt-2"><ButtonLink size="sm" href="/admin/salt" data-testid="admin-salt-link">Salt suppliers and referral fees</ButtonLink></p> : null}
           {isPlatformAdmin(email) ? <p className="mt-2"><ButtonLink size="sm" href="/admin/feedback">Feedback</ButtonLink></p> : null}
         </Card>

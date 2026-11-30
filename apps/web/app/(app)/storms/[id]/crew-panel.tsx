@@ -4,8 +4,8 @@ import { Badge, Button } from '@flake/ui';
 import { useState } from 'react';
 import { api } from '@/lib/client';
 
-export const STATUS_TONE: Record<string, 'green' | 'amber' | 'red' | 'gray' | 'blue'> = { confirmed: 'green', opened: 'green', declined: 'red', no_reply: 'amber', not_opened: 'amber', no_driver: 'red' };
-export const STATUS_WORD: Record<string, string> = { confirmed: 'Confirmed', declined: 'Declined', no_reply: 'No reply', opened: 'Opened link', not_opened: 'Not opened', no_driver: 'No driver' };
+export const STATUS_TONE: Record<string, 'green' | 'amber' | 'red' | 'gray' | 'blue'> = { confirmed: 'green', opened: 'green', declined: 'red', no_reply: 'amber', not_opened: 'amber', shared_not_opened: 'amber', no_driver: 'red' };
+export const STATUS_WORD: Record<string, string> = { confirmed: 'Confirmed', declined: 'Declined', no_reply: 'No reply', opened: 'Opened link', not_opened: 'Not opened', shared_not_opened: 'Shared, not opened', no_driver: 'No driver' };
 
 /** A run's driver in one word (issue 234): Confirmed, Declined, No reply, Opened link or Not opened. */
 export function DriverStatus({ status }: { status: string }) {

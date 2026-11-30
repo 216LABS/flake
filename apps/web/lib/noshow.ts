@@ -12,19 +12,19 @@ import { getSetting, setSetting } from './providers';
  * its first open-by time, standby drivers a run can be offered to (first YES gets it), and a log of hand-offs.
  * Nothing here needs a schema change: standby lists, offers and hand-offs are app_setting records.
  */
-export type DriverStatus = 'confirmed' | 'declined' | 'no_reply' | 'opened' | 'not_opened' | 'no_driver';
+export type DriverStatus = 'confirmed' | 'declined' | 'no_reply' | 'opened' | 'not_opened' | 'shared_not_opened' | 'no_driver';
 
 export const STATUS_WORD: Record<DriverStatus, string> = {
-  confirmed: 'Confirmed', declined: 'Declined', no_reply: 'No reply', opened: 'Opened link', not_opened: 'Not opened', no_driver: 'No driver',
+  confirmed: 'Confirmed', declined: 'Declined', no_reply: 'No reply', opened: 'Opened link', not_opened: 'Not opened', shared_not_opened: 'Shared, not opened', no_driver: 'No driver',
 };
 
-/** A reply to a call-out sent for this storm wins; then whether they opened the link. */
-export function driverStatus(r: { crew: boolean; reply: string | null; asked: boolean; opened: boolean }): DriverStatus {
+/** A reply to a call-out sent for this storm wins; then whether they opened the link, and whether the office shared it by hand (issue 248). */
+export function driverStatus(r: { crew: boolean; reply: string | null; asked: boolean; opened: boolean; shared?: boolean }): DriverStatus {
   if (!r.crew) return 'no_driver';
   if (r.reply === 'YES') return r.opened ? 'opened' : 'confirmed';
   if (r.reply === 'NO') return 'declined';
   if (r.opened) return 'opened';
-  return r.asked ? 'no_reply' : 'not_opened';
+  return r.asked ? 'no_reply' : r.shared ? 'shared_not_opened' : 'not_opened';
 }
 
 const minutesKey = (tenantId: string) => `noshow_minutes:${tenantId}`;

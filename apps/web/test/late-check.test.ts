@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { closeDb, eq, job, message_log, run_stop, serviceDb, sql, storm } from '@flake/db';
+import { closeDb, eq, job, message_log, run_stop, serviceDb, sql, storm, storm_run } from '@flake/db';
 import { lateCheck } from '@/lib/handlers';
 import { processActions, resolveToken } from '@/lib/driver';
 import { publishStorm } from '@/lib/storms';
@@ -25,7 +25,11 @@ describe('late site alerts', () => {
   async function storming(publish: boolean) {
     const ctx = ctxOf(w);
     const out = await createStorm(ctx, { name: `Late ${Date.now()}`, routeIds: [w.routeId], crewAssignments: {} });
-    if (publish) await publishStorm(ctx, out.storm.id);
+    if (publish) {
+      await publishStorm(ctx, out.storm.id);
+      // The driver has the route: this world can't text, so they opened it from a link the office handed them (issue 249).
+      await serviceDb().update(storm_run).set({ link_opened_at: STARTED }).where(eq(storm_run.storm_id, out.storm.id));
+    }
     await serviceDb().update(storm).set({ started_at: STARTED }).where(eq(storm.id, out.storm.id));
     return out;
   }

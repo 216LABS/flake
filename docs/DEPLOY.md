@@ -177,6 +177,26 @@ Each finished visit can send a customer two emails, so Resend's free 100 a day r
 
 Settings, System (for `ADMIN_EMAILS`) shows **Scheduled calls**: how many of pg_net's calls into the app failed in about the last 6 hours, and the last error. pg_cron marks a run succeeded as soon as the request is queued, so a call that dies in transit only shows there.
 
+### Weather fire drill
+
+Cleveland had no snow in November 2026, so the forecast and NWS-warning triggers had never fired in production (issue 247). `pnpm drill:weather` runs the whole chain the way the scheduler does, on the mock NWS fixtures in `packages/providers/fixtures/weather/`:
+
+`scheduleWeather` → `weather.fetch_cell` and `weather.fetch_alerts` jobs → parse (mm to inches) → `trigger.evaluate` → `trigger_alert` → `notify.push` and the `owner_alert` email → Start storm from the alert.
+
+It makes two drill companies (sending on, and sending off), each with a 2" plow lot, a zero tolerance lot and a salt-only lot in Lakewood, and an owner phone with alerts on. It checks: six hours before the lake-effect onset only the zero tolerance lot alerts (0.5"); past the onset the 2" lot joins the same alert instead of a second one; the Lake Effect Snow Warning makes its own alert once; each alert reaches the owner once by push and once by email, sending on or off; running the scheduler again adds nothing; Start storm carries the forecast snapshots; a quiet forecast makes nothing; a refreeze after a storm calls for salt on the salt lot. Breaking the mm to inch conversion makes it fail.
+
+It needs the local database (`pnpm db:start`). It also runs inside `pnpm verify`, so CI runs it on every push. **It never runs against production**: it sets `dev.clock` and `dev.weather_fixture`, which production ignores, and it writes test companies. A Vercel preview writes to whichever database its preview variables name, so the drill isn't run on a preview unless previews get a Supabase project of their own.
+
+**Production canary (read-only).** The demo company "Flip's Plowing (Demo)" has 24 signed Lakewood lots. When the NWS forecast for Cleveland shows 2" or more in 12 hours, a `forecast` alert for the demo company should appear within an hour:
+
+```sql
+select a.created_at, a.kind, a.detail->>'headline' as headline
+from trigger_alert a join tenant t on t.id = a.tenant_id
+where t.name = 'Flip''s Plowing (Demo)' and a.created_at > now() - interval '1 day' order by a.created_at desc;
+```
+
+None while the forecast is that high means the chain is broken: check `/admin/companies` for the demo company's failed jobs, then the `weather.fetch_cell` jobs.
+
 ## Runbook (SQL editor, production)
 
 **Is a failed pg_net call a lost run?** A failure that happened after the app got the request is harmless. Compare failures with the worker's own run times:

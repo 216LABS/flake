@@ -8,6 +8,7 @@ import { NewStorm } from './new-storm';
 import { LiveBanner } from './live-banner';
 import { Fold } from '@/components/fold';
 import { liveStorms } from '@/lib/live';
+import { idleStorms } from '@/lib/idle-storms';
 import { FilterTabs } from '@/components/links';
 
 export const metadata = { title: 'Storms' };
@@ -100,7 +101,7 @@ export default async function Storms({ searchParams }: { searchParams: Promise<{
           {data.storms.length ? null : <EmptyState title="No storms yet" body={data.routes.length ? 'Start your first one here when snow is coming. You can try one now and close it: nothing is billed until you approve.' : 'Put your lots on a route first (Routes), then start your first storm here.'} />}
         </div>
         {/* On a phone the form sits below every storm so far; the header button and the dashboard jump here. */}
-        <div id="start" className="scroll-mt-20"><Fold folded={data.live.length > 0} label="Start another storm" hash="start" testId="start-fold"><NewStorm defaultName={`Storm ${fmtLocal(new Date(), ctx.tenant.timezone, { month: 'short', day: 'numeric' })}`} routes={data.routes.map((r) => ({ id: r.id, name: r.name, default_crew_id: r.default_crew_id }))} crew={data.crew.map((c) => ({ id: c.id, name: c.name, kind: c.kind }))} unrouted={data.unrouted.map((s) => s.label)} declined={data.declined.map((s) => s.label)} /></Fold></div>
+        <div id="start" className="scroll-mt-20"><Fold folded={data.live.length > 0} label="Start another storm" hash="start" testId="start-fold"><NewStorm defaultName={`Storm ${fmtLocal(new Date(), ctx.tenant.timezone, { month: 'short', day: 'numeric' })}`} routes={data.routes.map((r) => ({ id: r.id, name: r.name, default_crew_id: r.default_crew_id }))} crew={data.crew.map((c) => ({ id: c.id, name: c.name, kind: c.kind }))} unrouted={data.unrouted.map((s) => s.label)} declined={data.declined.map((s) => s.label)} idle={ctx.role === 'viewer' ? [] : (await idleStorms({ tenantId: ctx.tenantId, hours: 0, snoozed: true })).map((s) => ({ id: s.id, name: s.name }))} /></Fold></div>
       </div>
     </>
   );

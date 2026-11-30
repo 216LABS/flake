@@ -11,6 +11,8 @@ import { sendRoutesBody } from './send-routes';
 import { CrewReport, DriverStatus, StandbyPicker } from './crew-panel';
 import { api, possessive } from '@/lib/client';
 import { LotPicker } from '@/components/lot-picker';
+import { CopyLink, TextIt } from '@/components/text-it';
+import { IdleStorm } from '../idle-storm';
 import type { LotOption } from '@/lib/lots';
 import { DRIVER_PIN, STOP_STATUS, stormStatus, TRUCK_COLORS } from '@/lib/labels';
 import { Grip, useSortable } from '@/components/sortable';
@@ -68,7 +70,7 @@ function StormSnow({ w, closed }: { w: { forecast_in: number | null; observed_in
   );
 }
 
-export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sites = [] }: { stormId: string; tz: string; initial: any; layers: TileLayers; canEdit: boolean; canText: boolean; sites?: LotOption[] }) {
+export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, company = '', sites = [] }: { stormId: string; tz: string; initial: any; layers: TileLayers; canEdit: boolean; canText: boolean; company?: string; sites?: LotOption[] }) {
   const router = useRouter();
   const [live, setLive] = useState<any>(initial);
   const [now, setNow] = useState(Date.parse(initial.storm.started_at));
@@ -93,6 +95,8 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
   const [colorBy, setColorBy] = useState<'status' | 'truck'>('status');
   const [selected, setSelected] = useState<string | null>(null);
   const [showLinks, setShowLinks] = useState(false);
+  // Send routes with nobody Flake can text (issue 248): the list of who to text from this phone, instead of a send that sends nothing.
+  const [handOut, setHandOut] = useState(false);
   const lanesBox = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const measure = () => {
@@ -199,6 +203,28 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
   const unreached: any[] = (live.runs as any[]).filter((r) => r.published_at && r.link && r.crew && !r.crew.reachable && !closed);
   const unreachedDrivers = [...new Set(unreached.map((r) => r.crew.name as string))];
 
+  /**
+   * Issue 248: the office texted or copied a route link itself. Logged as shared by hand, never as a message Flake sent.
+   * keepalive, so the note still lands when the tap also opens Messages.
+   */
+  const markShared = (runId: string) => {
+    if (!editable) return;
+    void fetch(`/api/runs/${runId}/shared`, { method: 'POST', keepalive: true }).then(() => load(), () => undefined);
+  };
+  const routeText = (r: any) => `${company ? `${company}: ` : ''}your route for ${live.storm.name}: ${r.link}`;
+  /** A driver Flake can't text: Text from my phone when there's a number, else Copy link first; QR either way. */
+  const handShare = (r: any) => (
+    <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="hand-share">
+      {r.crew?.phone ? <TextIt share={{ phone: r.crew.phone, text: routeText(r) }} label="Text from my phone" variant="accent" testId="run-text-phone" onPress={() => markShared(r.id)} />
+        : <CopyLink url={r.link} variant="accent" testId="run-copy-link" onCopied={() => markShared(r.id)} />}
+      <Button size="sm" variant="ghost" data-testid="show-link" onClick={() => showLink(r)}>{r.crew?.phone ? 'QR / copy link' : 'QR code'}</Button>
+    </div>
+  );
+  // Every run still to send has a driver, and none of them can get a text from Flake (issue 248). A run with no driver
+  // keeps the usual dialog, which says to pick one first.
+  const toSend = (live.runs as any[]).filter((r) => !r.published_at);
+  const nobodyTextable = toSend.length > 0 && toSend.every((r) => r.crew) && !toSend.some((r) => r.crew.reachable);
+
   const elapsed = since(live.storm.started_at, live.storm.closed_at ? Date.parse(live.storm.closed_at) : now);
 
   const showLink = async (r: any) => {
@@ -241,6 +267,8 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:ml-auto lg:w-auto">
           {editable && unpublished ? <Button className={DARK_RING} variant="accent" data-testid="publish" onClick={async () => {
+            // Nothing Flake could send: show who to text by hand instead of a Send that does nothing (issue 248).
+            if (nobodyTextable) return setHandOut(true);
             // Sending messages the crew, so it says who first (issue 76).
             if (!(await ask({ title: 'Send routes to the crew?', body: sendRoutesBody(live.runs), confirm: 'Send routes' }))) return;
             await act(() => api(`/api/storms/${stormId}/publish`, { method: 'POST' }));
@@ -321,6 +349,8 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
       ) : null}
 
       {error ? <p className="mb-3 rounded-md bg-danger-tint p-3 text-sm text-danger" role="alert">{error}</p> : null}
+      {editable && live.idle ? <IdleStorm id={stormId} name={live.storm.name} hours={Math.floor((now - Date.parse(live.storm.started_at)) / 3600_000)} onBoard /> : null}
+      {closed && live.storm.closed_note ? <p className="mb-3 rounded-md bg-info-tint p-3 text-sm" data-testid="closed-note">{live.storm.closed_note}. Reopen it if you still need it.</p> : null}
       {!closed && now - lastOk > 60_000 ? <p className="mb-3 rounded-md bg-warn-tint p-3 text-sm text-warn-ink" role="status" data-testid="board-stale">This board hasn&apos;t updated for {since(new Date(lastOk).toISOString(), now)}. Check your connection; it catches up on its own.</p> : null}
       {openStop ? <StopSheet stopId={openStop} tz={tz} onClose={() => setOpenStop(null)} /> : null}
       {notice ? <p className="mb-3 rounded-md bg-ok-tint p-3 text-sm text-ok-ink" role="status" data-testid="board-notice">{notice}</p> : null}
@@ -361,8 +391,8 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
               <div className="mt-2 flex flex-wrap gap-2">
                 {/* From the dispatcher's own phone, until Flake's texting is live (issue 84). The link goes straight to the
                     phone's share sheet or Messages; Flake never logs it. */}
-                <Button size="sm" variant="accent" data-testid="text-link" onClick={() => void textLink(linkFor.name, linkFor.link)}>Text it</Button>
-                <Button size="sm" onClick={() => navigator.clipboard.writeText(linkFor.link)}>Copy link</Button>
+                <Button size="sm" variant="accent" data-testid="text-link" onClick={() => { markShared(linkFor.runId); void textLink(linkFor.name, linkFor.link); }}>Text it</Button>
+                <CopyLink url={linkFor.link} onCopied={() => markShared(linkFor.runId)} />
                 {editable ? <Button size="sm" variant="outline" data-testid="replace-link" onClick={() => void replaceLink()}>New link</Button> : null}
                 <Button size="sm" variant="ghost" onClick={() => setLinkFor(null)}>Close</Button>
               </div>
@@ -381,6 +411,22 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
           </div>
           <MapView layers={layers} center={{ lat: allStops[0]?.lat ?? 41.48, lon: allStops[0]?.lon ?? -81.8 }} zoom={12} pins={pins} className="h-80" legend={legend} selected={selected} onPinClick={pickPin} fit />
         </div>
+      ) : null}
+
+      {handOut && editable ? (
+        <Card className="mb-3 scroll-mt-20" data-testid="hand-out" ref={(el: HTMLDivElement | null) => { if (el && !el.dataset.shown) { el.dataset.shown = '1'; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}>
+          <h2 className="font-semibold">Send each route from your phone</h2>
+          <p className="mt-1 text-sm text-ink-2">Flake can&apos;t text your drivers yet, so nothing goes out from here. Text each driver their link from this phone, or copy it.</p>
+          <ul className="mt-3 divide-y divide-line-faint text-sm">
+            {(live.runs as any[]).filter((r) => r.link && !r.opened_at).map((r) => (
+              <li key={r.id} className="py-2" data-testid="hand-out-row">
+                <div><span className="font-semibold">{r.crew?.name ?? 'No driver yet'}</span> <span className="text-muted">{r.name}{r.pass > 1 ? `, pass ${r.pass}` : ''}{r.shared_at ? `. Shared ${clock(r.shared_at, tz)}` : ''}</span></div>
+                {r.crew ? handShare(r) : <p className="text-xs text-warn-ink">Pick a driver on its column first.</p>}
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setHandOut(false)}>Done</Button>
+        </Card>
       ) : null}
 
       {/* One banner for the board while drivers can't be texted, with each one's link a tap away (issue 189). */}
@@ -511,8 +557,10 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, sit
                       ) : r.truck_id ? <div className="text-xs text-muted" data-testid="run-truck">{live.trucks.find((t: any) => t.id === r.truck_id)?.name ?? 'Retired truck'}</div> : null) : null}
                       {/* Did the driver get the link? Known the moment their phone opens it, not only once they tap something (issue 86). */}
                       {r.opened_at ? <p className="mt-1 text-xs text-ink-2" data-testid="link-opened">Opened {clock(r.opened_at, tz)}</p>
-                        : r.crew && !closed ? <p className="mt-1 text-xs font-medium text-warn-ink" data-testid="link-opened">Not opened yet</p> : null}
-                      {r.link && !closed ? <Button size="sm" variant="ghost" className="-ml-3" data-testid="show-link" onClick={() => showLink(r)}>{r.published_at ? 'QR / copy link' : 'QR / copy link (no message sent)'}</Button> : null}
+                        : r.crew && !closed ? <p className="mt-1 text-xs font-medium text-warn-ink" data-testid="link-opened">{r.shared_at ? `Shared by hand ${clock(r.shared_at, tz)}, not opened yet` : 'Not opened yet'}</p> : null}
+                      {/* A driver Flake can't text gets the link from the office's own phone (issue 248). */}
+                      {r.link && !closed && editable && r.crew && !r.crew.reachable && !r.opened_at ? handShare(r)
+                        : r.link && !closed ? <Button size="sm" variant="ghost" className="-ml-3" data-testid="show-link" onClick={() => showLink(r)}>{r.published_at ? 'QR / copy link' : 'QR / copy link (no message sent)'}</Button> : null}
                       {editable && r.stops.length > 1 ? <RunPlan runId={r.id} onDone={() => void load()} /> : null}
                     </div>
                     <LaneStops

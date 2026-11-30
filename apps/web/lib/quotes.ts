@@ -5,6 +5,7 @@ import { CUSTOMER_CONSENT_TEXT } from '@flake/core/messages';
 import { quoteAccept, quoteCreate, quoteDecline } from '@flake/contracts';
 import { z } from 'zod';
 import { phone } from './client';
+import { addDays, todayIn, zonedTime } from '@flake/core/time';
 import { quoteShare } from './share';
 import { baseUrl, emailConfigured } from './env';
 import { HttpError } from './http';
@@ -159,13 +160,90 @@ async function acceptLot(r: Lot, input: z.infer<typeof quoteAccept>, ip: string 
     const [now] = await db.select({ status: contract.status }).from(contract).where(eq(contract.id, r.contract.id));
     return now?.status === 'void' ? 'void' : 'already';
   }
-  // A new signature for the same lot and season replaces the old agreement, so only one price is in force. Seasonal
-  // installments already billed on it carry over, so a re-sign doesn't start the schedule again (issue 10). Invoices
-  // already sent on the old agreement stay owed.
-  const replaced = await db.update(contract).set({ status: 'void' }).where(and(eq(contract.tenant_id, r.tenant.id), eq(contract.site_id, r.contract.site_id), eq(contract.season, r.contract.season), eq(contract.status, 'accepted'), ne(contract.id, r.contract.id))).returning({ billed: contract.installments_billed });
-  const carried = Math.max(0, ...replaced.map((x) => x.billed));
-  if (carried) await db.update(contract).set({ installments_billed: carried }).where(eq(contract.id, r.contract.id));
+  await replaceOlder(r.tenant.id, r.contract);
   return 'took';
+}
+
+/**
+ * A new signature for the same lot and season replaces the old agreement, so only one price is in force. Seasonal
+ * installments already billed on it carry over, so a re-sign doesn't start the schedule again (issue 10). Invoices
+ * already sent on the old agreement stay owed. Any other quote still waiting for the lot and season is withdrawn, so
+ * the customer can't sign a second price later (issue 113).
+ */
+async function replaceOlder(tenantId: string, c: Pick<typeof contract.$inferSelect, 'id' | 'site_id' | 'season'>) {
+  const db = serviceDb();
+  const same = and(eq(contract.tenant_id, tenantId), eq(contract.site_id, c.site_id), eq(contract.season, c.season), ne(contract.id, c.id));
+  const replaced = await db.update(contract).set({ status: 'void' }).where(and(same, eq(contract.status, 'accepted'))).returning({ billed: contract.installments_billed });
+  await db.update(contract).set({ status: 'void' }).where(and(same, inArray(contract.status, ['draft', 'sent'])));
+  const carried = Math.max(0, ...replaced.map((x) => x.billed));
+  if (carried) await db.update(contract).set({ installments_billed: carried }).where(eq(contract.id, c.id));
+}
+
+export const OFFICE_METHODS = ['paper', 'phone', 'email', 'in_person'] as const;
+export const officeAgreement = z.object({
+  name: z.string().trim().min(1, 'Say who agreed.').max(200),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick the date they agreed.'),
+  method: z.enum(OFFICE_METHODS),
+  confirm: z.literal(true, { message: "Tick the box to say you have the customer's agreement to these terms." }),
+});
+
+/** A signed page the office kept: JPEG, PNG or PDF, up to 10 MB, checked by its bytes. */
+export function signedPageFile(bytes: Uint8Array, type: string): 'jpg' | 'png' | 'pdf' {
+  if (bytes.length > 10_000_000) throw new HttpError(413, 'That file is over 10 MB.', 'too_big');
+  const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' } as Record<string, 'jpg' | 'png' | 'pdf'>)[type];
+  const real = ext === 'pdf' ? bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 : ext === 'jpg' ? bytes[0] === 0xff && bytes[1] === 0xd8 : ext === 'png' ? bytes[0] === 0x89 && bytes[1] === 0x50 : false;
+  if (!ext || !real) throw new HttpError(422, 'Upload a photo (JPEG or PNG) or a PDF of the signed page.', 'bad_type');
+  return ext;
+}
+
+/**
+ * The customer agreed on paper, by phone, by email or in person, and the office records it (issue 246). The quote
+ * becomes a signed contract exactly like an online signature, so the lot triggers and bills, but every place that
+ * describes it says the office recorded it. Every lot waiting on the same quote link goes together, as one online
+ * signature would (issue 101). Nothing is sent to the customer.
+ */
+export async function recordAgreement(ctx: Ctx & { email?: string | null }, contractId: string, input: z.infer<typeof officeAgreement>, upload: { bytes: Uint8Array; type: string } | null) {
+  const db = serviceDb();
+  // Read as the signed-in user, so a contract from another company is simply not found.
+  const [mine] = await withUser(ctx.userId, (tx) => tx.select({ id: contract.id, hash: contract.quote_token_hash, status: contract.status }).from(contract).where(eq(contract.id, contractId)));
+  if (!mine) throw new HttpError(404, 'Contract not found');
+  if (mine.status === 'accepted') throw new HttpError(409, 'This contract is already signed.', 'already_signed');
+  if (mine.status !== 'sent' && mine.status !== 'draft') throw new HttpError(409, mine.status === 'declined' ? 'The customer declined this quote. Send a new one, then record it.' : 'This quote is void. Send a new one, then record it.', 'not_waiting');
+  const rows = await db.select({ contract, site, customer, tenant }).from(contract)
+    .innerJoin(site, eq(site.id, contract.site_id)).innerJoin(customer, eq(customer.id, site.customer_id)).innerJoin(tenant, eq(tenant.id, contract.tenant_id))
+    .where(and(eq(contract.tenant_id, ctx.tenantId), inArray(contract.status, ['draft', 'sent']), mine.hash ? or(eq(contract.id, contractId), eq(contract.quote_token_hash, mine.hash)) : eq(contract.id, contractId)));
+  const lots = rows.filter((r) => r.site.active || r.contract.id === contractId);
+  if (!lots.some((r) => r.contract.id === contractId)) throw new HttpError(409, 'This quote is no longer waiting.', 'not_waiting');
+  const tz = lots[0]!.tenant.timezone;
+  const today = todayIn(tz);
+  if (input.date > today) throw new HttpError(422, "The date they agreed can't be in the future.", 'future_date');
+  if (input.date < addDays(today, -400)) throw new HttpError(422, 'That date is more than a year ago. Send a new quote instead.', 'old_date');
+  // Today: now, so a storm already running counts it from this moment. An earlier day: noon that day, local time.
+  const at = (input.date === today ? new Date() : zonedTime(input.date, '12:00', tz)).toISOString();
+  const now = new Date().toISOString();
+  let uploadPath: string | null = null;
+  if (upload) {
+    const ext = signedPageFile(upload.bytes, upload.type);
+    uploadPath = `${ctx.tenantId}/signed/${contractId}-${Date.now()}.${ext}`;
+    await putBlob('contracts', uploadPath, upload.bytes, upload.type);
+  }
+  const by = ctx.email ?? null;
+  const { renderContractPdf } = await import('@flake/providers/pdf');
+  let took = 0;
+  for (const r of lots) {
+    const pdf = await renderContractPdf({ company: r.tenant.name, customer: r.customer.name, site: `${r.site.label}, ${r.site.address}`, season: r.contract.season, services: r.contract.services, prior: await priorBilled(r.contract), payment: paymentText(r.customer.billing_mode, r.tenant.name, Boolean(r.tenant.stripe_account_id && r.tenant.stripe_charges_enabled), billedBy([r.contract]), r.tenant.pay_instructions), terms: r.contract.terms_md, acceptance: { name: input.name, at, ip: null, office: { method: input.method, by } }, timezone: tz });
+    const pdfPath = `${r.tenant.id}/${r.contract.id}-${Date.now()}.pdf`;
+    await putBlob('contracts', pdfPath, pdf, 'application/pdf', { upsert: true });
+    const done = await db.update(contract).set({
+      status: 'accepted', accepted_at: at, accepted_name: input.name, accepted_ip: null, pdf_path: pdfPath,
+      office_recorded: true, office_method: input.method, office_recorded_by: ctx.userId, office_recorded_at: now, office_upload_path: uploadPath,
+    }).where(and(eq(contract.id, r.contract.id), eq(contract.tenant_id, ctx.tenantId), inArray(contract.status, ['draft', 'sent']))).returning({ id: contract.id });
+    if (!done.length) continue;
+    took++;
+    await replaceOlder(ctx.tenantId, r.contract);
+  }
+  if (!took) throw new HttpError(409, 'This quote changed while you were recording it. Reload and try again.', 'changed');
+  return { recorded: took, lots: lots.map((r) => r.site.label) };
 }
 
 /**
@@ -255,4 +333,21 @@ export async function mockConfirmSetup(token: string, input: { card?: string; ba
     data: { object: { id: `seti_mock_${r.customer.id}`, customer: r.customer.stripe_customer_id, payment_method: pm, metadata: { tenant_id: r.tenant.id, customer_id: r.customer.id } } },
   });
   return { payment_method: pm };
+}
+
+/** The email of each member who recorded an agreement (issue 246), for the words "recorded by the office ... by". */
+export async function recorderEmails(ids: (string | null)[]): Promise<Map<string, string>> {
+  const list = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  if (!list.length) return new Map();
+  const rows = (await serviceDb().execute(sql`select id, email from auth.users where id in (${sql.join(list.map((x) => sql`${x}::uuid`), sql`, `)})`)) as unknown as { id: string; email: string | null }[];
+  return new Map(rows.filter((r) => r.email).map((r) => [r.id, r.email!]));
+}
+
+/** How many lots are still waiting on each quote link (issue 101), so "Mark signed" can say it covers them all. */
+export async function waitingLots(tenantId: string, hashes: (string | null)[]): Promise<Map<string, number>> {
+  const list = [...new Set(hashes.filter((x): x is string => Boolean(x)))];
+  if (!list.length) return new Map();
+  const rows = await serviceDb().select({ hash: contract.quote_token_hash, n: sql<number>`count(*)::int` }).from(contract).innerJoin(site, eq(site.id, contract.site_id))
+    .where(and(eq(contract.tenant_id, tenantId), inArray(contract.quote_token_hash, list), inArray(contract.status, ['draft', 'sent']), eq(site.active, true))).groupBy(contract.quote_token_hash);
+  return new Map(rows.map((r) => [r.hash!, r.n]));
 }

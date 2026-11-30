@@ -4,7 +4,7 @@ import { usDistanceText } from '@flake/core/units';
 import type { MultiPolygon, Polygon } from 'geojson';
 import { contractsInForce, currentSeason } from '@flake/core/time';
 import { photoOrder } from '@flake/core/proof';
-import { buildManifest, type ProofInput, type ProofSnapshot, type ProofVisit } from '@flake/core/proof';
+import { buildManifest, type ProofInput, type ProofOfficeRecord, type ProofSnapshot, type ProofVisit } from '@flake/core/proof';
 import { getBlob, putBlob } from './blob';
 import { stationHistory } from './weather';
 import { sha256Hex } from './tokens';
@@ -80,10 +80,10 @@ export async function assembleProof(tenantId: string, siteId: string, from: stri
     customer: { name: row.customer.name },
     site: { id: row.site.id, label: row.site.label, address: row.site.address, lat: row.site.lat, lon: row.site.lon },
     period: { from, to },
-    contract: c ? { season: c.season, services: c.services, salt_pricing: c.salt_pricing, terms_md: c.terms_md, accepted_at: c.accepted_at, accepted_name: c.accepted_name } : null,
+    contract: c ? { season: c.season, services: c.services, salt_pricing: c.salt_pricing, terms_md: c.terms_md, accepted_at: c.accepted_at, accepted_name: c.accepted_name, ...(c.office_recorded ? await officeRecord(c) : {}) } : null,
     ...(incidentAt ? await incidentExtras(tenantId, siteId, row.site.nws_station, from, to, incidentAt) : {}),
     ...(walk.length ? { site_walk: walk.map((w) => ({ id: w.id, season: w.season, kind: w.kind, note: w.note, taken_at: w.taken_at, photo: w.photo_path ? { storage_path: w.photo_path, sha256: w.photo_sha256 } : null })) } : {}),
-    ...(agreements.length > 1 ? { agreements: agreements.map((k) => ({ season: k.season, services: k.services, accepted_at: k.accepted_at, accepted_name: k.accepted_name })) } : {}),
+    ...(agreements.length > 1 ? { agreements: agreements.map((k) => ({ season: k.season, services: k.services, accepted_at: k.accepted_at, accepted_name: k.accepted_name, ...(k.office_recorded ? { office_recorded: true as const, office_method: k.office_method } : {}) })) } : {}),
     storms: await Promise.all(storms.map(async (s) => ({ id: s.id, name: s.name, started_at: s.started_at, closed_at: s.closed_at, snapshots: snapshots.filter((x) => (s.forecast_snapshot_ids ?? []).includes(x.id) && relevant(x)).map((x) => snapshotForPacket(x, siteId)), salt_policy: await rationNote(tenantId, s, siteId) }))),
     visits: proofVisits,
     messages: messages.map((m) => ({ id: m.id, channel: m.channel!, template: m.template, body: m.body, created_at: m.created_at!, status: m.status })),
@@ -115,10 +115,30 @@ async function incidentExtras(tenantId: string, siteId: string, station: string 
   };
 }
 
+/** Who recorded an office agreement, and the signed page they kept, with its hash (issue 246). */
+async function officeRecord(c: typeof contract.$inferSelect): Promise<ProofOfficeRecord> {
+  const [by] = c.office_recorded_by ? ((await serviceDb().execute(sql`select email from auth.users where id = ${c.office_recorded_by}`)) as unknown as { email: string | null }[]) : [];
+  let upload: ProofOfficeRecord['office_upload'] = null;
+  if (c.office_upload_path) {
+    const bytes = await getBlob('contracts', c.office_upload_path);
+    upload = { storage_path: c.office_upload_path, sha256: bytes ? sha256Hex(bytes) : null, kind: c.office_upload_path.endsWith('.pdf') ? 'pdf' : 'image' };
+  }
+  return { office_recorded: true, office_method: c.office_method, office_recorded_by: by?.email ?? null, office_recorded_at: c.office_recorded_at, office_upload: upload };
+}
+
 /** Thumbnails keep the PDF small. A photo the renderer can't read shows as "image unavailable". */
 async function imagesFor(input: ProofInput): Promise<Record<string, Uint8Array>> {
   const sharp = (await import('sharp')).default;
   const out: Record<string, Uint8Array> = {};
+  const signedPage = input.contract?.office_upload;
+  if (signedPage?.kind === 'image') {
+    const bytes = await getBlob('contracts', signedPage.storage_path);
+    try {
+      if (bytes) out['office_upload'] = await sharp(bytes).rotate().resize(1000, 1000, { fit: 'inside' }).jpeg({ quality: 75 }).toBuffer();
+    } catch {
+      // Left out; the PDF still lists it with its hash.
+    }
+  }
   for (const w of input.site_walk ?? []) {
     if (!w.photo) continue;
     const bytes = await getBlob('photos', w.photo.storage_path);

@@ -1,4 +1,4 @@
-import { and, crew_member, customer, eq, isNotNull, proof_packet, visit_correction, run_stop, serviceDb, site, sql, storm, storm_run, tenant, visit, visit_photo, weather_snapshot } from '@flake/db';
+import { and, crew_member, customer, eq, proof_packet, visit_correction, run_stop, serviceDb, site, sql, storm, storm_run, tenant, visit, visit_photo, weather_snapshot } from '@flake/db';
 import { clock12 } from './labels';
 import { photoOrder } from '@flake/core/proof';
 import { saltAmountText } from '@flake/core/pricing';
@@ -86,13 +86,19 @@ async function processPhoto(tenantId: string, photoId: string) {
   if (thumb) await putBlob('photos', `${p.storage_path}.thumb.jpg`, thumb, 'image/jpeg', { upsert: true });
 }
 
-/** storm.late_check: flags stops past their window and tells the dispatcher once per stop. */
+/**
+ * storm.late_check: flags stops past their window and tells the dispatcher once per stop. Only for a driver who has the
+ * route (issue 249): they opened it, the office shared it by hand, or Flake's text actually went. A link nobody was
+ * given can't be late; the board still shows the lot as late.
+ */
 export async function lateCheck() {
   const db = serviceDb();
   const active = await db.select({ storm, tenant }).from(storm).innerJoin(tenant, eq(tenant.id, storm.tenant_id)).where(eq(storm.status, 'active'));
   let late = 0;
   for (const { storm: s, tenant: t } of active) {
-    const stops = await db.select({ stop: run_stop, site }).from(run_stop).innerJoin(storm_run, eq(storm_run.id, run_stop.storm_run_id)).innerJoin(site, eq(site.id, run_stop.site_id)).where(and(eq(storm_run.storm_id, s.id), eq(run_stop.tenant_id, t.id), sql`${run_stop.status} in ('open','enroute')`, isNotNull(storm_run.published_at)));
+    const stops = await db.select({ stop: run_stop, site }).from(run_stop).innerJoin(storm_run, eq(storm_run.id, run_stop.storm_run_id)).innerJoin(site, eq(site.id, run_stop.site_id)).where(and(eq(storm_run.storm_id, s.id), eq(run_stop.tenant_id, t.id), sql`${run_stop.status} in ('open','enroute')`, sql`(${storm_run.link_opened_at} is not null or ${storm_run.shared_by_hand_at} is not null
+        or (${storm_run.published_at} is not null and exists (select 1 from message_log ml where ml.tenant_id = ${t.id} and ml.template = 'crew_link'
+          and ml.related->>'storm_run_id' = ${storm_run.id}::text and ml.status not in ('blocked', 'failed', 'rejected', 'sending'))))`));
     for (const { site: st } of stops) {
       if (!isLate(st.service_window, Date.parse(s.started_at), Date.now(), t.timezone)) continue;
       late++;
@@ -143,6 +149,9 @@ export const JOB_HANDLERS: Record<string, JobHandler> = {
   'trigger.evaluate': (p) => oneAtATime(`alerts:${p.tenantId}`, () => evaluateTenant(p.tenantId)),
   'storm.publish_links': (p) => sendRunLink(p.tenantId, p.runId),
   'storm.late_check': async () => {
+    // Storms forgotten for 48 hours with nothing done close first, so they stop raising late alerts (issue 249).
+    const { autoCloseIdleStorms } = await import('./idle-storms');
+    await autoCloseIdleStorms();
     await lateCheck();
     const { noShowCheck } = await import('./noshow');
     await noShowCheck();

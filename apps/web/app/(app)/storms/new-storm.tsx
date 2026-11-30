@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/client';
 
-export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = [] }: { routes: { id: string; name: string; default_crew_id: string | null }[]; crew: { id: string; name: string; kind: string }[]; defaultName: string; unrouted?: string[]; declined?: string[] }) {
+export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = [], idle = [] }: { routes: { id: string; name: string; default_crew_id: string | null }[]; crew: { id: string; name: string; kind: string }[]; defaultName: string; unrouted?: string[]; declined?: string[]; idle?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [name, setName] = useState(defaultName);
   const [picked, setPicked] = useState<Record<string, string>>(Object.fromEntries(routes.map((r) => [r.id, r.default_crew_id ?? ''])));
@@ -14,6 +14,8 @@ export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = 
   const [error, setError] = useState<string | null>(null);
   const [busySites, setBusySites] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A running storm nobody worked (issue 249): closed first by default, so there's one storm, not two side by side.
+  const [closeFirst, setCloseFirst] = useState<string[]>(idle.map((s) => s.id));
   const submit = async (skipBusy = false) => {
     setBusy(true);
     setError(null);
@@ -22,6 +24,9 @@ export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = 
       const routeIds = routes.map((r) => r.id).filter((id) => !off.includes(id));
       // Every included route says who drives it. An empty choice is sent as "nobody", not left for the route's usual driver.
       const crewAssignments = Object.fromEntries(routeIds.map((id) => [id, picked[id] || null]));
+      // It has no visits, so closing it bills nothing.
+      for (const id of closeFirst) await api(`/api/storms/${id}/close`, { body: { force: false } });
+      setCloseFirst([]);
       const out = await api<{ id: string }>('/api/storms', { body: { name, routeIds, crewAssignments, skipBusy } });
       router.push(`/storms/${out.id}`);
     } catch (e) {
@@ -52,6 +57,12 @@ export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = 
         ))}
         {!routes.length ? <p className="text-sm text-muted">No routes yet.</p> : null}
       </div>
+      {idle.map((s) => (
+        <label key={s.id} className="mt-3 flex items-start gap-2 rounded-md bg-warn-tint p-2 text-sm text-warn-ink" data-testid="close-idle-first">
+          <input type="checkbox" className="mt-0.5" checked={closeFirst.includes(s.id)} onChange={(e) => setCloseFirst(e.target.checked ? [...closeFirst, s.id] : closeFirst.filter((x) => x !== s.id))} />
+          <span>Close {s.name} first. It is still running with no visits; closing it bills nothing.</span>
+        </label>
+      ))}
       {declined.length ? <p className="mt-2 rounded-md bg-warn-tint p-2 text-xs text-warn-ink" data-testid="declined-note">{declined.length === 1 ? '1 lot has' : `${declined.length} lots have`} a declined quote and nothing signed, so this storm leaves {declined.length === 1 ? 'it' : 'them'} out: {declined.slice(0, 5).join(', ')}{declined.length > 5 ? ` and ${declined.length - 5} more` : ''}. Send a new quote from the lot&apos;s page if they change their mind.</p> : null}
       {unrouted.length ? <p className="mt-2 rounded-md bg-warn-tint p-2 text-xs text-warn-ink" data-testid="unrouted-note">{unrouted.length === 1 ? '1 lot is' : `${unrouted.length} lots are`} on no route, so this storm leaves {unrouted.length === 1 ? 'it' : 'them'} out: {unrouted.slice(0, 5).join(', ')}{unrouted.length > 5 ? ` and ${unrouted.length - 5} more` : ''}. Add {unrouted.length === 1 ? 'it' : 'them'} on <a className={proseLink} href="/routes">Routes</a>.</p> : null}
       {noDriver.length && routes.length ? <p className="mt-2 text-xs text-muted" data-testid="no-driver-note">{noDriver.map((r) => r.name).join(', ')} {noDriver.length === 1 ? 'has' : 'have'} no driver. Pick one on the storm board before you publish.</p> : null}

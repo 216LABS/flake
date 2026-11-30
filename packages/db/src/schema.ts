@@ -167,6 +167,12 @@ export const contract = pgTable('contract', {
   installments_billed: integer('installments_billed').notNull().default(0),
   declined_at: ts('declined_at'),
   decline_reason: text('decline_reason'),
+  /** Agreed on paper, by phone, email or in person, and recorded by the office (issue 246). Server only. */
+  office_recorded: boolean('office_recorded').notNull().default(false),
+  office_method: text('office_method').$type<'paper' | 'phone' | 'email' | 'in_person'>(),
+  office_recorded_by: uuid('office_recorded_by'),
+  office_recorded_at: ts('office_recorded_at'),
+  office_upload_path: text('office_upload_path'),
   created_at: createdAt(),
 });
 
@@ -228,6 +234,10 @@ export const storm = pgTable('storm', {
   status: text('status').$type<'active' | 'closed' | 'billed'>().notNull().default('active'),
   forecast_snapshot_ids: uuidArray('forecast_snapshot_ids').default(sql`'{}'`),
   waived_flags: text('waived_flags').array().notNull().default(sql`'{}'`),
+  /** "Keep it open" on the no-visits nudge, until then (issue 249). */
+  nudge_snoozed_until: ts('nudge_snoozed_until'),
+  /** Why Flake closed it, when Flake did (issue 249). */
+  closed_note: text('closed_note'),
 });
 
 export const storm_run = pgTable('storm_run', {
@@ -244,6 +254,9 @@ export const storm_run = pgTable('storm_run', {
   /** The first time the driver app loaded this run (issue 86). */
   link_opened_at: ts('link_opened_at'),
   published_at: ts('published_at'),
+  /** The office texted or copied this link from its own phone (issue 248). Flake sent nothing. */
+  shared_by_hand_at: ts('shared_by_hand_at'),
+  shared_by_hand_by: uuid('shared_by_hand_by'),
   started_at: ts('started_at'),
   /** The truck that ran this route in this storm, for damage questions and fuel per storm. */
   truck_id: uuid('truck_id'),

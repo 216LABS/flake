@@ -56,14 +56,20 @@ export interface ProofObservations { station: string; provider: string; request_
 export interface ProofWalkItem { id: string; season: string; kind: string; note: string | null; taken_at: string | null; photo: { storage_path: string; sha256: string | null } | null }
 
 /** One signed agreement in force for part of the packet's period (issue 158). */
-export interface ProofAgreement { season: string; services: unknown; accepted_at: string | null; accepted_name: string | null }
+export interface ProofAgreement { season: string; services: unknown; accepted_at: string | null; accepted_name: string | null; office_recorded?: true; office_method?: string | null }
+
+/**
+ * An agreement the office recorded (issue 246): the customer agreed on paper, by phone, by email or in person, and the
+ * office said so in Flake. Present only then, so a packet for an e-signed contract reads as it always did.
+ */
+export interface ProofOfficeRecord { office_recorded: true; office_method: string | null; office_recorded_by: string | null; office_recorded_at: string | null; office_upload: { storage_path: string; sha256: string | null; kind: 'image' | 'pdf' } | null }
 
 export interface ProofInput {
   contractor: { name: string; timezone: string };
   customer: { name: string };
   site: { id: string; label: string; address: string; lat: number; lon: number };
   period: { from: string; to: string };
-  contract: { season: string; services: unknown; salt_pricing: unknown; terms_md: string | null; accepted_at: string | null; accepted_name: string | null } | null;
+  contract: ({ season: string; services: unknown; salt_pricing: unknown; terms_md: string | null; accepted_at: string | null; accepted_name: string | null } & Partial<ProofOfficeRecord>) | null;
   /** Every agreement that priced a visit in the period, oldest first, when there was more than one (a re-sign). */
   agreements?: ProofAgreement[];
   /** The site walk for the seasons the period covers. */

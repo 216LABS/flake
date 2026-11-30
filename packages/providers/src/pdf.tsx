@@ -4,6 +4,7 @@ import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } f
 import { NOTO_SANS_BOLD, NOTO_SANS_REGULAR } from './fonts/noto-sans';
 import type { ProofManifest } from '@flake/core/proof';
 import { fmtLocal } from '@flake/core/time';
+import { OFFICE_METHOD, officeRecordText } from '@flake/core/agreement';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { ReactElement } from 'react';
 
@@ -196,13 +197,17 @@ function ProofDoc({ manifest: m, manifestSha256, generatedAt, images }: ProofPdf
           <View>
             <Text>Season: {m.contract.season}</Text>
             {servicesText(m.contract.services).map((line) => <Text key={line}>{line}</Text>)}
-            <Text>Accepted: {m.contract.accepted_at ? `${when(m.contract.accepted_at)} by ${m.contract.accepted_name ?? unavailable}` : 'not accepted in Flake'}</Text>
+            {/* Never "signed online" for an agreement the office recorded (issue 246). */}
+            {m.contract.office_recorded ? <Text>{officeRecordText(m.contract, m.contractor.timezone)}</Text>
+              : <Text>Accepted: {m.contract.accepted_at ? `${when(m.contract.accepted_at)} by ${m.contract.accepted_name ?? unavailable}` : 'not accepted in Flake'}</Text>}
+            {m.contract.office_upload ? <Text>Signed copy on file: {m.contract.office_upload.kind === 'pdf' ? 'PDF' : 'photo'}, SHA-256 {m.contract.office_upload.sha256 ?? unavailable}</Text> : null}
+            {images['office_upload'] ? <Image style={[s.img, { marginTop: 4 }]} src={{ data: Buffer.from(images['office_upload']), format: 'jpg' }} /> : null}
             {m.agreements?.length ? (
               <View style={{ marginTop: 6 }}>
                 <Text style={s.h3}>Agreements in force during this period</Text>
                 {m.agreements.map((a, n) => (
                   <View key={`${a.season}-${a.accepted_at}`} style={{ marginBottom: 4 }}>
-                    <Text>{a.season}, signed {a.accepted_at ? when(a.accepted_at) : unavailable}{a.accepted_name ? ` by ${a.accepted_name}` : ''}{m.agreements![n + 1]?.accepted_at ? `, until ${when(m.agreements![n + 1]!.accepted_at)}` : ''}:</Text>
+                    <Text>{a.season}, {a.office_recorded ? `recorded by the office (${OFFICE_METHOD[a.office_method ?? ''] ?? 'outside Flake'}) as agreed` : 'signed'} {a.accepted_at ? when(a.accepted_at) : unavailable}{a.accepted_name ? ` by ${a.accepted_name}` : ''}{m.agreements![n + 1]?.accepted_at ? `, until ${when(m.agreements![n + 1]!.accepted_at)}` : ''}:</Text>
                     {servicesText(a.services).map((line) => <Text key={line}>  {line}</Text>)}
                   </View>
                 ))}
@@ -351,7 +356,8 @@ export interface ContractPdfInput {
   /** How the client pays, in a sentence. */
   payment?: string | null;
   terms: string | null;
-  acceptance?: { name: string; at: string; ip: string | null } | null;
+  /** office: the customer agreed outside Flake and the office recorded it (issue 246); there is no IP then. */
+  acceptance?: { name: string; at: string; ip: string | null; office?: { method: string; by: string | null } } | null;
   /** The company's time zone, for the acceptance time (issue 145). UTC when missing. */
   timezone?: string;
   disclaimer?: string;
@@ -382,7 +388,9 @@ function ContractDoc(i: ContractPdfInput) {
         {i.acceptance ? (
           <View>
             <Text style={s.h2}>Acceptance</Text>
-            <Text>Accepted electronically by {i.acceptance.name} on {fmtLocal(i.acceptance.at, i.timezone ?? 'UTC', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })} from IP {i.acceptance.ip ?? unavailable}.</Text>
+            {i.acceptance.office
+              ? <Text>{officeRecordText({ office_method: i.acceptance.office.method, office_recorded_by: i.acceptance.office.by, accepted_at: i.acceptance.at, accepted_name: i.acceptance.name }, i.timezone ?? 'UTC')} Not signed online.</Text>
+              : <Text>Accepted electronically by {i.acceptance.name} on {fmtLocal(i.acceptance.at, i.timezone ?? 'UTC', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })} from IP {i.acceptance.ip ?? unavailable}.</Text>}
           </View>
         ) : (
           <View style={{ marginTop: 30 }}>

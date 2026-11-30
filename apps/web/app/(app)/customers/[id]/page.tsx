@@ -12,6 +12,7 @@ import { invoiceStatus } from '@/lib/labels';
 import { contractStanding } from '@/lib/scope';
 import { entityLink } from '@/components/links';
 import { ServiceChips } from '@/components/service-chips';
+import { RecordAgreement } from '@/components/record-agreement';
 
 export const metadata = { title: 'Customer' };
 
@@ -70,7 +71,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 {/* What the driver can tick here, from the contract in force (issue 192). */}
                 <Td label="Services"><ServiceChips services={standing?.inForce ? ((contracts.find((x) => x.site_id === s.id && x.status === 'accepted' && x.season === standing.inForce)?.services ?? null) as { service: string; trigger_in?: number | null }[] | null) : null} compact /></Td>
                 <Td label="Area">{s.area_confirmed_sqft ? `${Number(s.area_confirmed_sqft).toLocaleString()} sq ft` : s.area_estimate_sqft ? `~${Number(s.area_estimate_sqft).toLocaleString()} sq ft (estimate)` : <Link className={entityLink} href={`/sites/${s.id}#area`} data-testid="area-not-measured">Not measured. Draw it</Link>}</Td>
-                <Td label="Contract">{standing ? <span className={standing.tone === 'green' ? 'text-ok-ink' : 'text-warn-ink'} data-testid="contract-standing">{standing.text}</span> : <Badge tone="amber">{k ? ({ sent: 'quote sent', draft: 'quote waiting', declined: 'quote declined' } as Record<string, string>)[k.status] ?? k.status : 'none'}</Badge>}</Td>
+                <Td label="Contract">
+                  {standing ? <span className={standing.tone === 'green' ? 'text-ok-ink' : 'text-warn-ink'} data-testid="contract-standing">{standing.text}{contracts.some((x) => x.site_id === s.id && x.status === 'accepted' && x.season === standing.inForce && x.office_recorded) ? ' Recorded by the office, not signed online.' : ''}</span> : <Badge tone="amber">{k ? ({ sent: 'quote sent', draft: 'quote waiting', declined: 'quote declined' } as Record<string, string>)[k.status] ?? k.status : 'none'}</Badge>}
+                  {/* Signed on paper or agreed by phone (issue 246). Owners only. */}
+                  {ctx.role === 'owner' && s.active && k && (k.status === 'sent' || k.status === 'draft') ? <RecordAgreement className="mt-1 flex" contractId={k.id} tz={ctx.tenant.timezone} customer={c.name} /> : null}
+                </Td>
               </tr>
             );
           })}
