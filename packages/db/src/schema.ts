@@ -518,6 +518,15 @@ export const app_setting = pgTable('app_setting', {
   value: jsonb('value').$type<any>().notNull(),
 });
 
+/** Platform admin views of a company's read-only tabs (issue 250). Server-only, like app_setting. */
+export const admin_view_log = pgTable('admin_view_log', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  admin_email: text('admin_email').notNull(),
+  tenant_id: uuid('tenant_id').notNull(),
+  tab: text('tab').notNull(),
+  viewed_at: ts('viewed_at').defaultNow().notNull(),
+});
+
 /** Partner salt distributors. Global, not per tenant: every contractor near one can order from it. */
 export const salt_supplier = pgTable('salt_supplier', {
   id: id(),
