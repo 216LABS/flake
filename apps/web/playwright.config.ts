@@ -7,7 +7,9 @@ const fromFile = existsSync(file)
   ? Object.fromEntries(readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.match(/^([A-Z_0-9]+)=(.*)$/)).filter(Boolean).map((m) => [m![1]!, m![2]!]))
   : {};
 const PORT = Number(process.env.E2E_PORT ?? 3100);
-const env = { ...process.env, ...fromFile, APP_ENV: 'test', NEXT_PUBLIC_APP_ENV: 'test', PROVIDERS_MODE: 'mock', SSO_PROVIDERS: 'azure,google', APP_BASE_URL: `http://localhost:${PORT}` } as Record<string, string>;
+const env = { ...process.env, ...fromFile, APP_ENV: 'test', NEXT_PUBLIC_APP_ENV: 'test', PROVIDERS_MODE: 'mock', SSO_PROVIDERS: 'azure,google', APP_BASE_URL: `http://localhost:${PORT}`,
+  // One platform admin, the demo owner, so tests can see the Admin tab and pages are absent for everyone else (issue 250).
+  ADMIN_EMAILS: process.env.ADMIN_EMAILS || fromFile.ADMIN_EMAILS || 'demo@flake.test' } as Record<string, string>;
 for (const [k, v] of Object.entries(env)) process.env[k] = v;
 
 /**
@@ -30,7 +32,7 @@ export default defineConfig({
     { name: 'pixel-7', use: { ...devices['Pixel 7'] } },
     { name: 'webkit-driver', testMatch: /driver\.spec/, grep: /offline: 3 stops/, use: { ...devices['iPhone 13'] } },
     // The office on a phone in WebKit, the engine Safari uses: date pickers and the tab bar behave differently there.
-    { name: 'webkit-phone', testMatch: /(phone-shell|first-storm)\.spec/, use: { ...devices['iPhone 13'] } },
+    { name: 'webkit-phone', testMatch: /(phone-shell|first-storm|admin-view)\.spec/, use: { ...devices['iPhone 13'] } },
   ],
   webServer: {
     command: `pnpm build && pnpm exec next start -p ${PORT}`,

@@ -1,9 +1,10 @@
-import { Badge, PageHeader, Table, Td, Th } from '@flake/ui';
+import { Badge, Button, Input, PageHeader, Table, Td, Th } from '@flake/ui';
 import { fmtLocal } from '@flake/core/time';
 import Link from 'next/link';
 import { requirePage } from '@/lib/auth';
 import { companyBadges, isTestCompany, listCompanies, requireCompaniesAdmin } from '@/lib/admin-companies';
 import { ButtonLink, entityLink, FilterTabs } from '@/components/links';
+import { CompanyPicker } from './company-picker';
 
 export const metadata = { title: 'Companies' };
 export const dynamic = 'force-dynamic';
@@ -12,21 +13,32 @@ export const dynamic = 'force-dynamic';
  * 216LABS only (issue 245): every company before a storm, read-only. Set up, can hear about snow, has lots that will
  * trigger, nothing left running. The only action is the link to the sending switch.
  */
-export default async function CompaniesAdmin({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
+export default async function CompaniesAdmin({ searchParams }: { searchParams: Promise<{ all?: string; q?: string }> }) {
   const ctx = await requirePage();
   requireCompaniesAdmin(ctx.email);
-  const all = (await searchParams).all === '1';
+  const sp = await searchParams;
+  const all = sp.all === '1';
+  // Search by company name (issue 250), across QA and demo companies too when they're shown.
+  const q = (sp.q ?? '').trim().slice(0, 100);
   const rows = await listCompanies();
-  const shown = all ? rows : rows.filter((r) => !isTestCompany(r.name));
+  const shown = (all ? rows : rows.filter((r) => !isTestCompany(r.name))).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
+  const keep = (more: string) => [more, q ? `q=${encodeURIComponent(q)}` : ''].filter(Boolean).join('&');
   const tz = ctx.tenant.timezone;
   const day = (s: string | null) => (s ? fmtLocal(s, tz, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
   return (
     <>
       <PageHeader title="Companies" subtitle="Every company on Flake, newest first. Read-only: open one for its messages, jobs and storms." actions={<ButtonLink size="sm" href="/admin/sending">Sending switch</ButtonLink>} />
+      <CompanyPicker companies={[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ id: r.id, name: r.name }))} />
       <FilterTabs label="Which companies" className="mb-3" items={[
-        { href: '/admin/companies', label: `Real companies (${rows.filter((r) => !isTestCompany(r.name)).length})`, active: !all, testId: 'companies-real' },
-        { href: '/admin/companies?all=1', label: `Show QA/demo too (${rows.length})`, active: all, testId: 'companies-all' },
+        { href: `/admin/companies${keep('') ? `?${keep('')}` : ''}`, label: `Real (${rows.filter((r) => !isTestCompany(r.name)).length})`, active: !all, testId: 'companies-real' },
+        { href: `/admin/companies?${keep('all=1')}`, label: `With QA/demo (${rows.length})`, active: all, testId: 'companies-all' },
       ]} />
+      <form method="get" action="/admin/companies" role="search" className="mb-3 flex max-w-md gap-2">
+        {all ? <input type="hidden" name="all" value="1" /> : null}
+        <Input type="search" name="q" defaultValue={q} aria-label="Find a company by name" placeholder="Find a company by name" className="min-w-0 flex-1" data-testid="companies-search" />
+        <Button type="submit" variant="outline" data-testid="companies-search-go">Find</Button>
+      </form>
+      {q ? <p className="mb-2 text-sm text-muted" data-testid="companies-search-note">{shown.length} {shown.length === 1 ? 'company' : 'companies'} matching "{q}".</p> : null}
       <Table stack data-testid="companies-table">
         <thead><tr><Th>Company</Th><Th>Setup</Th><Th>Alerts</Th><Th>Storms</Th><Th>Bills</Th></tr></thead>
         <tbody>
@@ -58,7 +70,7 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
               </tr>
             );
           })}
-          {!shown.length ? <tr><Td colSpan={5}>No companies yet.</Td></tr> : null}
+          {!shown.length ? <tr><Td colSpan={5}>{q ? 'No company by that name.' : 'No companies yet.'}</Td></tr> : null}
         </tbody>
       </Table>
     </>

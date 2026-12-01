@@ -1,16 +1,12 @@
 import { desc, eq, serviceDb, sql, tenant } from '@flake/db';
-import { isLocalOrTest } from './env';
+import { isAdminEmail } from './admins';
 import { HttpError } from './http';
 
 /**
  * Who may turn a company's sending on or off (issue 171): the ADMIN_EMAILS list only, never a company's own owner. Local
  * and test runs with no list treat everyone as an admin, like the other admin pages; with a list, it applies there too.
  */
-export function isOutboundAdmin(email: string | null | undefined): boolean {
-  const admins = (process.env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (!admins.length) return isLocalOrTest();
-  return Boolean(email && admins.includes(email.toLowerCase()));
-}
+export const isOutboundAdmin = isAdminEmail;
 
 /** Every company, with whether Flake sends for it, for the admin page. */
 export async function listOutbound() {

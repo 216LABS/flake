@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isProd } from './lib/env';
 import { safeNext } from './lib/next-path';
+import { isAdminEmail } from './lib/admins';
 
 const APP_PREFIXES = ['/admin', '/dashboard', '/alerts', '/storms', '/customers', '/sites', '/routes', '/billing', '/proof', '/reports', '/settings', '/onboarding', '/help', '/account'];
 
@@ -37,6 +38,11 @@ export async function proxy(request: NextRequest) {
     url.pathname = '/login';
     url.search = next === '/dashboard' ? '' : `?next=${encodeURIComponent(next)}`;
     return NextResponse.redirect(url);
+  }
+  // Every company's data (issues 245, 250): anyone not on ADMIN_EMAILS gets the app's 404, with a real 404 status.
+  // The page checks again; this runs first because a page can't change the status once the layout has streamed.
+  if ((pathname === '/admin/companies' || pathname.startsWith('/admin/companies/')) && !isAdminEmail(data.user?.email)) {
+    return NextResponse.rewrite(new URL('/not-found-hidden', request.url), { status: 404 });
   }
   return response;
 }

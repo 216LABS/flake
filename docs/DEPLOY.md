@@ -220,6 +220,19 @@ select cron.alter_job(
 );
 ```
 
+**Check the admin company tabs against the database** (issue 250). The count on each tab of `/admin/companies/<id>` is every row that company has in that table, so a plain count matches it. Replace the slug:
+
+```sql
+with t as (select id from tenant where slug = 'lakeshore-demo')
+select (select count(*) from customer where tenant_id = t.id) as customers, (select count(*) from site where tenant_id = t.id) as lots,
+  (select count(*) from crew_member where tenant_id = t.id) as drivers, (select count(*) from route where tenant_id = t.id) as routes,
+  (select count(*) from storm where tenant_id = t.id) as storms, (select count(*) from visit where tenant_id = t.id) as visits,
+  (select count(*) from invoice_draft where tenant_id = t.id) as bills, (select count(*) from message_log where tenant_id = t.id) as messages
+from t;
+-- Who looked at which company, and which tab:
+select viewed_at, admin_email, tab from admin_view_log where tenant_id = (select id from tenant where slug = 'lakeshore-demo') order by viewed_at desc limit 20;
+```
+
 **Move pg_net out of `public`** (advisor 0014). `pg_net` can't be moved with `alter extension ... set schema`, so it is dropped and created again. The cron jobs are stored as text and keep working; the in-flight request queue and the response log are cleared, so at most one scheduled call is missed. Do it between storms:
 
 ```sql

@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@flake/ui';
-import { ClipboardList, CloudSnow, FileCheck2, LayoutDashboard, LifeBuoy, Menu, Mountain, Receipt, Route, Settings, UserRound, Users, Wrench, X } from 'lucide-react';
+import { ClipboardList, CloudSnow, FileCheck2, LayoutDashboard, LifeBuoy, Menu, Mountain, Receipt, Route, Settings, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -30,6 +30,13 @@ const TABS = ['/dashboard', '/storms', '/customers', '/billing'];
 
 const isHere = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
+/**
+ * 216LABS's own tab (issue 250): every company, read-only. The layout renders it only for a platform admin; for
+ * anyone else it isn't in the page at all.
+ */
+const ADMIN_HREF = '/admin/companies';
+const inAdmin = (path: string) => isHere(path, '/admin');
+
 /** "Live" on Storms while a storm runs, so it's one tap from any page (issue 187). */
 function LiveDot({ tab = false }: { tab?: boolean }) {
   return (
@@ -40,7 +47,7 @@ function LiveDot({ tab = false }: { tab?: boolean }) {
 }
 
 /** The sidebar on a desk. Phones get the bottom tab bar below instead (issue 40). */
-export function AppNav({ showDev, live = false, only }: { showDev: boolean; live?: boolean; only?: string[] }) {
+export function AppNav({ showDev, live = false, only, admin = false }: { showDev: boolean; live?: boolean; only?: string[]; admin?: boolean }) {
   const NAV = navFor(only);
   const path = usePathname();
   const item = 'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors';
@@ -56,6 +63,11 @@ export function AppNav({ showDev, live = false, only }: { showDev: boolean; live
           </Link>
         );
       })}
+      {admin ? (
+        <Link href={ADMIN_HREF} aria-current={inAdmin(path) ? 'page' : undefined} data-testid="nav-admin" className={cn(item, inAdmin(path) ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-900 hover:text-white')}>
+          <ShieldCheck size={17} aria-hidden="true" className={inAdmin(path) ? 'text-beacon' : undefined} />Admin
+        </Link>
+      ) : null}
       {showDev ? <Link href="/dev" className={cn(item, 'text-amber-300 hover:bg-slate-900')}><Wrench size={17} aria-hidden="true" />Dev</Link> : null}
     </nav>
   );
@@ -65,7 +77,7 @@ export function AppNav({ showDev, live = false, only }: { showDev: boolean; live
  * A thumb-reach tab bar fixed to the bottom of a phone, clear of the home indicator. It stays put on a long storm
  * board or customer list, where a nav at the top would have scrolled away.
  */
-export function MobileTabs({ showDev, live = false, only }: { showDev: boolean; live?: boolean; only?: string[] }) {
+export function MobileTabs({ showDev, live = false, only, admin = false }: { showDev: boolean; live?: boolean; only?: string[]; admin?: boolean }) {
   const NAV = navFor(only);
   const path = usePathname();
   const [more, setMore] = useState(false);
@@ -111,6 +123,11 @@ export function MobileTabs({ showDev, live = false, only }: { showDev: boolean; 
             </Link>
           );
         })}
+        {admin ? (
+          <Link href={ADMIN_HREF} aria-current={inAdmin(path) && !more ? 'page' : undefined} data-testid="tab-admin" className={cn(tab, inAdmin(path) && !more ? 'text-white' : 'hover:text-white')}>
+            <ShieldCheck size={22} aria-hidden="true" className={inAdmin(path) && !more ? 'text-beacon' : undefined} />Admin
+          </Link>
+        ) : null}
         <button type="button" data-testid="more-tab" aria-expanded={more} aria-controls="more-menu" className={cn(tab, (inMore || more) ? 'text-white' : 'hover:text-white')} onClick={() => setMore(!more)}>
           {more ? <X size={22} aria-hidden="true" className="text-beacon" /> : <Menu size={22} aria-hidden="true" className={inMore ? 'text-beacon' : undefined} />}More
         </button>
