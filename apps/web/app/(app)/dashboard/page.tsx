@@ -37,6 +37,9 @@ export default async function Dashboard() {
     // Active customers decide the first-run card, Start a storm and the checklist; archived ones only change the words (issue 139).
     customers: await tx.select({ n: sql<number>`(count(*) filter (where ${customer.archived_at} is null))::int`, all: sql<number>`count(*)::int` }).from(customer),
     crew: await tx.select({ n: sql<number>`count(*)::int` }).from(crew_member).where(eq(crew_member.active, true)),
+    // Lots in service never quoted at all, the same set as Customers' "no quote yet" box: they never trigger or bill.
+    unquoted: (await tx.execute(sql`select count(*)::int as n from site s join customer c on c.id = s.customer_id
+      where s.active and c.archived_at is null and not exists (select 1 from contract k where k.site_id = s.id)`)) as unknown as { n: number }[],
     routed: await tx.select({ n: sql<number>`count(*)::int` }).from(route_stop).innerJoin(route, eq(route.id, route_stop.route_id)).innerJoin(site, eq(site.id, route_stop.site_id)).where(and(isNull(route.archived_at), eq(site.active, true))),
     // Quotes waiting for a signature, whether emailed or handed over as a link (issue 92), on lots still in service, the
     // same set Customers' "Quote waiting" filter lists.
@@ -103,6 +106,7 @@ export default async function Dashboard() {
     { done: Boolean(t.business_legal_name?.trim()) && hasAddress, text: 'Add your legal business name and address', href: can.sms ? '/settings?tab=sms' : '/settings?tab=company' },
     { done: rateChecked, text: 'Check your prices. Flake starts with typical ones.', href: '/settings?tab=rate' },
     { done: data.customers[0]!.n > 0, text: data.customers[0]!.all ? 'Add a customer' : 'Add your first customer and lot', href: '/customers/new', more: { text: 'Have a list? Import it', href: '/customers/import' } },
+    { done: data.customers[0]!.n > 0 && data.unquoted[0]!.n === 0, text: 'Quote your lots. A lot with no quote never triggers or bills.', href: '/customers#unquoted-lots' },
     { done: data.crew[0]!.n > 0, text: 'Add your drivers', href: '/settings?tab=crew', more: { text: 'Have a list? Import it', href: '/settings/crew-import' } },
     { done: data.routed[0]!.n > 0, text: 'Put your lots on a route, so a storm knows where to go', href: '/routes' },
     ...(pushReady ? [{ done: pushOn, text: 'Turn on snow alerts on your phone (needed: a trigger has to reach you at 3 AM)', href: '/settings?tab=alerts' }] : []),
@@ -128,7 +132,9 @@ export default async function Dashboard() {
       {usage?.near_limit ? <Notice tone="danger" testId="usage-warning" text={`Storage is nearly full (${usage.files_mb} of ${usage.files_limit_mb} MB of files, ${usage.db_mb} of ${usage.db_limit_mb} MB of database).`} action={<ButtonLink size="sm" href="/settings?tab=system">See details</ButtonLink>} /> : null}
       {failedMessages ? <Notice tone="danger" testId="messages-failed" text={`${failedMessages === 1 ? '1 message' : `${failedMessages} messages`} could not be sent in the last 24 hours. ${retrying ? 'Flake is still retrying.' : 'Flake has stopped retrying. Check the address, then send again from the driver or customer.'}`} action={<ButtonLink size="sm" href="/settings?tab=system">See why</ButtonLink>} /> : null}
       {rejectedMessages ? <Notice tone="warn" testId="messages-rejected" text={`${rejectedMessages === 1 ? '1 message was' : `${rejectedMessages} messages were`} not delivered because the email address or phone number was rejected. Fix it on the driver or customer, and route links go out again.`} action={<ButtonLink size="sm" href="/settings?tab=system">See which</ButtonLink>} /> : null}
-      {canEdit && data.customers[0]!.n > 0 && data.routed[0]!.n === 0 ? <Notice tone="info" testId="needs-route" text="Next: put your lots on a route. A storm sends each route to one truck." action={<ButtonLink size="sm" variant="accent" href="/routes">Open Routes</ButtonLink>} /> : null}
+      {/* Quote first: a lot with no quote never triggers or bills, so a route alone does nothing in a storm. */}
+      {canEdit && data.customers[0]!.n > 0 && data.unquoted[0]!.n > 0 ? <Notice tone="info" testId="needs-quote" text={`Next: quote your lots. ${data.unquoted[0]!.n === 1 ? '1 lot has' : `${data.unquoted[0]!.n} lots have`} no quote yet, so ${data.unquoted[0]!.n === 1 ? 'it never triggers and isn’t' : 'they never trigger and aren’t'} billed. Nothing is sent until you choose.`} action={<ButtonLink size="sm" variant="accent" href="/customers#unquoted-lots">Quote them</ButtonLink>} /> : null}
+      {canEdit && data.customers[0]!.n > 0 && data.unquoted[0]!.n === 0 && data.routed[0]!.n === 0 ? <Notice tone="info" testId="needs-route" text="Next: put your lots on a route. A storm sends each route to one truck." action={<ButtonLink size="sm" variant="accent" href="/routes">Open Routes</ButtonLink>} /> : null}
       {/* Issue 171: every company starts with sending off; say so where the office looks first. */}
       {canEdit && !ctx.tenant.outbound_enabled ? <Notice tone="info" testId="sending-off" text="Flake isn't sending email or texts to your customers or drivers yet, so bills, quotes and notices stay inside Flake. 216LABS turns sending on when your company is approved. Until then, share links yourself: each quote, bill and driver page has one. Snow and late-lot alerts still reach your own team." /> : null}
       {/* A brand-new company has no lots, so no forecast to show yet: say what comes first instead of "unavailable" (issue 129). */}
