@@ -411,7 +411,8 @@ export async function notifyCustomers(ctx: Ctx, stormId: string, input: z.infer<
   for (const siteId of input.siteIds) {
     await enqueue('notify.customer', { tenantId: ctx.tenantId, siteId, stormId, template: input.template, time: input.time ?? '', key: `${input.template}:${stormId}:${siteId}` }, { dedupeKey: `notify:${input.template}:${stormId}:${siteId}` });
   }
-  return { queued: input.siteIds.length - unreachable.length, unreachable };
+  // With sending off every one of these is held (D19), so the board says so instead of "Sending to N customers".
+  return { queued: input.siteIds.length - unreachable.length, unreachable, sending_off: !((await serviceDb().execute(sql`select outbound_enabled from tenant where id = ${ctx.tenantId}`)) as unknown as { outbound_enabled: boolean }[])[0]?.outbound_enabled };
 }
 
 export async function notifyCustomer(p: { tenantId: string; siteId: string; template: 'late' | 'on_the_way' | 'done' | 'done_no_photo'; time?: string; link?: string; key: string; stormId?: string; visitId?: string }) {

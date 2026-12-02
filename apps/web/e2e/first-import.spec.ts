@@ -87,5 +87,18 @@ test('with sending off, the wizard last step says so and offers one button that 
   await expect(page.getByTestId('quote-send-note')).toContainText('isn’t sending for your company yet');
   await expect(page.getByTestId('send-quote')).toHaveText('Make quote and get link');
   await expect(page.getByTestId('link-only-quote')).toHaveCount(0);
+  await page.getByTestId('send-quote').click();
+  await expect(page.getByTestId('quote-note')).toContainText('not sending');
+
+  // Every other send says the same while sending is off, instead of naming an address it never reached.
+  await page.goto('/customers');
+  await page.getByRole('link', { name: /Wizard Walk/ }).first().click();
+  await page.getByTestId('portal-email').click();
+  await expect(page.getByTestId('portal-card')).toContainText('isn’t sending for your company yet');
+  await expect(page.getByTestId('portal-card')).not.toContainText('Emailed to');
+  await page.getByRole('link', { name: /14701 Detroit Ave/ }).first().click();
+  await page.getByTestId('q-price').fill('80');
+  await page.getByTestId('q-send').click();
+  await expect(page.getByTestId('q-url-note')).toContainText('isn’t sending for your company yet');
 
 });

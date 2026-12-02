@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { asUser, requireApi } from '@/lib/auth';
 import { baseUrl } from '@/lib/env';
 import { HttpError, isUuid, parseJson, route } from '@/lib/http';
-import { queueNotify } from '@/lib/messaging';
+import { outboundOn, queueNotify } from '@/lib/messaging';
 import { portalToken, resetPortalToken } from '@/lib/portal';
 import { recordsShare } from '@/lib/share';
 
@@ -37,5 +37,6 @@ export const POST = route<Ctx>(async (req, { params }) => {
   if (!c.email) throw new HttpError(422, 'Add an email for this customer first.');
   const url = `${baseUrl()}/c/${await portalToken(c.id)}`;
   await queueNotify(ctx.tenantId, { email: c.email }, { template: 'portal', vars: { link: url }, subject: `${ctx.tenant.name}: your snow service records`, key: `portal:${c.id}:${Date.now()}`, related: { customer_id: c.id } });
-  return { url, sent_to: c.email };
+  // With sending off the message is held, so the office is told instead of shown an address it never reached.
+  return { url, sent_to: c.email, sending_off: !outboundOn(ctx.tenant) };
 });

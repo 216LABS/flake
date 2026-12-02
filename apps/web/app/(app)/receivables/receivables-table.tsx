@@ -52,8 +52,8 @@ export function ReceivablesTable({ rows, today, readOnly }: { rows: Row[]; today
                   <div className="flex flex-wrap gap-1">
                     <Button size="sm" variant="outline" data-testid="record-payment" onClick={() => { setOpen(open === r.id ? null : r.id); setForm({ ...form, amount: (r.balance_cents / 100).toFixed(2), due: r.due_on }); }}>Payment</Button>
                     {r.days_late > 0 ? <Button size="sm" variant="ghost" disabled={busy} data-testid="send-reminder" onClick={() => run(async () => {
-                      const out = await api<{ sent: boolean; to: string | null; phone: string | null; text: string }>('/api/receivables', { body: { action: 'remind', customer_id: r.customer_id } });
-                      setNote(out.sent ? { id: r.id, text: `Reminder texted to ${out.to}.` } : { id: r.id, text: 'They have not said yes to texts from you, so send it from your own phone:', sms: sms(out.phone, out.text) });
+                      const out = await api<{ sent: boolean; to: string | null; phone: string | null; text: string; sending_off?: boolean }>('/api/receivables', { body: { action: 'remind', customer_id: r.customer_id } });
+                      setNote(out.sent ? { id: r.id, text: `Reminder texted to ${out.to}.` } : { id: r.id, text: out.sending_off ? 'Flake isn’t sending for your company yet, so send it from your own phone:' : 'They have not said yes to texts from you, so send it from your own phone:', sms: sms(out.phone, out.text) });
                     })}>Reminder</Button> : null}
                     <ButtonLink size="sm" href={`/customers/${r.customer_id}/statement`} data-testid="open-statement">Statement</ButtonLink>
                   </div>

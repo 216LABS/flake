@@ -46,5 +46,5 @@ export const POST = route(async (req) => {
   const sent = c.phone_e164 && c.notify_sms !== false
     ? (await notifyParty(ctx.tenant as never, { phone: c.phone_e164 }, { template: 'overdue', vars: { amount, link, phone }, subject: '', key: `overdue:${c.id}:${today}`, related: { customer_id: c.id } })).sms
     : false;
-  return { sent, to: sent ? c.phone_e164 : null, phone: c.phone_e164, text };
+  return { sent, to: sent ? c.phone_e164 : null, phone: c.phone_e164, text, sending_off: ctx.tenant.outbound_enabled !== true };
 });

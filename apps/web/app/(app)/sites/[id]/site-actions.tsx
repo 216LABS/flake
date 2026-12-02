@@ -80,6 +80,7 @@ export function NewQuote({ siteId, defaultSeason, saltCents, signedSeasons = [],
   const replaces = signedSeasons.includes(season.trim());
   const zero = Number(trigger) === 0 && trigger !== '';
   const [sent, setSent] = useState(true);
+  const [sendingOff, setSendingOff] = useState(false);
   const make = async (send: boolean) => {
     if (zero && type !== 'seasonal' && !(await ask({ title: `${send ? 'Send' : 'Make'} with a 0 inch trigger?`, body: 'Any measurable snow starts service, so every dusting is billable.', confirm: send ? 'Send quote' : 'Get link' }))) return;
     setError(null);
@@ -93,6 +94,7 @@ export function NewQuote({ siteId, defaultSeason, saltCents, signedSeasons = [],
       ];
       const out = await api('/api/quotes', { body: { site_id: siteId, season: season.trim(), services, salt_pricing: salt ? { unit: saltUnit, amount_cents: dollarsToCents(saltPrice) } : null, send } });
       setSent(send);
+      setSendingOff(send && Boolean(out.sending_off));
       setLots(out.lots ?? 1);
       setShare(out.share ?? null);
       setUrl(out.url);
@@ -139,7 +141,7 @@ export function NewQuote({ siteId, defaultSeason, saltCents, signedSeasons = [],
       {/* For a quote handed over in person or sent from the office's own phone: nothing is emailed or texted (issue 92). */}
       <Button variant="outline" className="mt-2 w-full" disabled={busy || Boolean(problem) || !season.trim()} data-testid="q-link-only" onClick={() => void make(false)}>Get link only, don&apos;t send</Button>
       {error ? <p className="mt-2 text-sm text-danger" role="alert">{error}</p> : null}
-      {url ? <div className="mt-2"><Label>{sent ? 'Quote link. Share it if the customer has no email on file.' : 'Quote link. Nothing was sent, so share it with the customer.'}</Label><Input readOnly value={url} data-testid="q-url" onFocus={(e) => e.currentTarget.select()} /><div className="mt-2 flex flex-wrap items-center gap-2"><CopyLink url={url} testId="q-copy" />{share ? <TextIt share={share} testId="q-text-it" /> : null}</div>{lots > 1 ? <p className="mt-1 text-xs text-muted" data-testid="q-lots">The same link as this customer&apos;s other waiting quote{lots > 2 ? 's' : ''}: it covers all {lots} properties, and one signature accepts them all.</p> : null}</div> : null}
+      {url ? <div className="mt-2"><Label data-testid="q-url-note">{sendingOff ? 'Flake isn’t sending for your company yet, so nothing went out. Share this quote link with the customer.' : sent ? 'Quote link. Share it if the customer has no email on file.' : 'Quote link. Nothing was sent, so share it with the customer.'}</Label><Input readOnly value={url} data-testid="q-url" onFocus={(e) => e.currentTarget.select()} /><div className="mt-2 flex flex-wrap items-center gap-2"><CopyLink url={url} testId="q-copy" />{share ? <TextIt share={share} testId="q-text-it" /> : null}</div>{lots > 1 ? <p className="mt-1 text-xs text-muted" data-testid="q-lots">The same link as this customer&apos;s other waiting quote{lots > 2 ? 's' : ''}: it covers all {lots} properties, and one signature accepts them all.</p> : null}</div> : null}
     </Card>
   );
 }

@@ -35,9 +35,9 @@ export function PortalCard({ customerId, email }: { customerId: string; email: s
     }
   });
   const send = () => run(async () => {
-    const r = await api<{ url: string; sent_to: string }>(`/api/customers/${customerId}/portal`, { body: { action: 'email' } });
+    const r = await api<{ url: string; sent_to: string; sending_off?: boolean }>(`/api/customers/${customerId}/portal`, { body: { action: 'email' } });
     setUrl(r.url);
-    setNote(`Emailed to ${r.sent_to}.`);
+    setNote(r.sending_off ? 'Flake isn’t sending for your company yet, so nothing went out. Copy the link and send it yourself.' : `Emailed to ${r.sent_to}.`);
   });
   const reset = () => run(async () => {
     const r = await api<{ url: string; share: Share }>(`/api/customers/${customerId}/portal`, { body: { action: 'reset' } });

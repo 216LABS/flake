@@ -14,7 +14,7 @@ test('notifying customers names the ones with no texts or email turned on', asyn
   await sql`update customer set notify_email = false, notify_sms = false where id = ${cb}`;
 
   const res = await page.request.post(`/api/storms/${id}/notify`, { data: { siteIds: [a!.site_id, b!.site_id], template: 'on_the_way' } });
-  expect(await res.json()).toEqual({ queued: 1, unreachable: [b!.label] });
+  expect(await res.json()).toEqual({ queued: 1, unreachable: [b!.label], sending_off: false });
 
   // On the board: picking only the customer nobody can reach says so plainly.
   await page.goto(`/storms/${id}`);

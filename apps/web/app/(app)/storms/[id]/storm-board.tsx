@@ -376,8 +376,9 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, com
 
       {notify ? <NotifyPanel tz={tz} stops={allStops} onClose={() => setNotify(false)} onSend={(siteIds, template, time) => act(async () => {
         setNotice(null);
-        const out = await api<{ queued: number; unreachable: string[] }>(`/api/storms/${stormId}/notify`, { body: { siteIds, template, time } });
+        const out = await api<{ queued: number; unreachable: string[]; sending_off?: boolean }>(`/api/storms/${stormId}/notify`, { body: { siteIds, template, time } });
         setNotify(false);
+        if (out.sending_off) { setNotice('Flake isn’t sending for your company yet, so nothing went out. No customer was told. Text them from your own phone for now.'); return; }
         setNotice(`${out.queued ? `Sending to ${out.queued} customer${out.queued === 1 ? '' : 's'}. Anyone already sent this message for this storm isn't sent it twice. Delivery shows in Settings, System, Recent messages.` : 'Nobody was sent this.'}${out.unreachable.length ? ` Not sent to ${out.unreachable.join(', ')}: no texts or email turned on for ${out.unreachable.length === 1 ? 'that customer' : 'those customers'}.` : ''}`);
       })} /> : null}
 
