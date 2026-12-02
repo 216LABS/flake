@@ -113,7 +113,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         return <><TeamPanel members={await listTeam(ctx.tenantId)} me={ctx.userId} branches={d.branches} /><BranchesPanel branches={JSON.parse(JSON.stringify(d.branches))} items={d.items} /></>;
       })() : null}
       {allowed && tab === 'payments' ? <PaymentsPanel connected={Boolean(t.stripe_account_id)} enabled={await chargesEnabled(t)} payInstructions={t.pay_instructions} available={(await available()).payments} /> : null}
-      {allowed && tab === 'sms' ? (
+      {/* With texting off on the platform, one plain paragraph: no status, no verification wait, no form (STAR, Dec 2). */}
+      {allowed && tab === 'sms' && !(await available()).sms ? (
+        <Card className="max-w-2xl" data-testid="sms-unavailable">
+          <h2 className="font-semibold">Text messages</h2>
+          <p className="mt-2 text-sm">Flake doesn&apos;t send texts yet, so there&apos;s nothing to set up here. Drivers open their route from the QR code or the link on the storm board, and you can text that link from your own phone. When texting arrives, this is where you&apos;ll get your number verified.</p>
+        </Card>
+      ) : null}
+      {allowed && tab === 'sms' && (await available()).sms ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card>
             <h2 className="font-semibold">Your text number</h2>
@@ -123,7 +130,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <p className="mt-2 text-sm text-muted">Texts go out from your own verified toll-free number, in your legal business name. Fill in the business details, then submit: verification takes 3 to 5 business days. Until then crew links go by QR and copy-link.</p>
             <p className="mt-2 text-sm">Your public opt-in page: <Link className={proseLink} href={`/b/${t.slug}/sms`}>{baseUrl()}/b/{t.slug}/sms</Link></p>
             {/* No Twilio keys on the platform: say so rather than a submit that can only fail (issue 173). */}
-            {(await available()).sms ? <SmsSubmit status={t.sms_status ?? 'none'} /> : <p className="mt-3 rounded-md bg-tint p-3 text-sm" data-testid="sms-unavailable">Texting isn&apos;t available in Flake yet, so there&apos;s nothing to submit. Your business details below are saved for when it is. Crew links work now by QR code and copy-link.</p>}
+            <SmsSubmit status={t.sms_status ?? 'none'} />
             <h3 className="mt-4 text-sm font-medium">Sample messages we submit</h3>
             <ul className="mt-1 list-disc pl-5 text-xs text-muted">{SAMPLE_MESSAGES(t.name).map((m) => <li key={m}>{m}</li>)}</ul>
           </Card>

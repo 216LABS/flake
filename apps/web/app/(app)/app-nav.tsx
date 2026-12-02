@@ -1,11 +1,12 @@
 'use client';
 
 import { cn } from '@flake/ui';
-import { ClipboardList, CloudSnow, FileCheck2, LayoutDashboard, LifeBuoy, Menu, Mountain, Receipt, Route, Settings, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react';
+import { Bug, ClipboardList, CloudSnow, FileCheck2, LayoutDashboard, LifeBuoy, LogOut, Menu, Mountain, Receipt, Route, Settings, ShieldCheck, UserRound, Users, Wrench, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useModal } from '@/components/use-modal';
+import { OPEN_FEEDBACK } from './feedback-button';
 
 const ALL_NAV = [
   ['/dashboard', 'Dashboard', LayoutDashboard],
@@ -40,7 +41,7 @@ const inAdmin = (path: string) => isHere(path, '/admin');
 /** "Live" on Storms while a storm runs, so it's one tap from any page (issue 187). */
 function LiveDot({ tab = false }: { tab?: boolean }) {
   return (
-    <span className={tab ? 'absolute right-[18%] top-1 flex size-2.5' : 'ml-auto inline-flex items-center gap-1 rounded-full bg-beacon px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-950'} data-testid="nav-live">
+    <span className={tab ? 'absolute right-[18%] top-1 flex size-2.5' : 'ml-auto inline-flex items-center gap-1 rounded-full bg-beacon px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-950'} data-testid="nav-live">
       {tab ? <><span className="absolute inline-flex size-full animate-ping rounded-full bg-beacon opacity-75 motion-reduce:animate-none" aria-hidden="true" /><span className="relative inline-flex size-2.5 rounded-full bg-beacon" aria-hidden="true" /><span className="sr-only">Live storm</span></> : 'Live'}
     </span>
   );
@@ -93,27 +94,34 @@ export function MobileTabs({ showDev, live = false, only, admin = false }: { sho
   // Account sits in the header on a desk; on a phone it's here, so the header keeps room for the company name (issue 242).
   const rest = [...NAV.filter(([href]) => !TABS.includes(href)), ['/account', 'Account', UserRound] as const];
   const inMore = rest.some(([href]) => isHere(path, href)) || (showDev && isHere(path, '/dev'));
-  const tab = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium';
+  const tab = 'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium';
+  const row = 'flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base font-medium hover:bg-slate-900';
   return (
     <div className="md:hidden print:hidden">
-      {more ? <button type="button" aria-label="Close menu" className="fixed inset-0 z-40 bg-slate-950/40" onClick={() => setMore(false)} /> : null}
+      {/* A real dim over the page in light and dark (issue 264); tapping it closes the sheet. */}
+      {more ? <button type="button" aria-label="Close menu" className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" onClick={() => setMore(false)} /> : null}
+      {/* The sheet hangs off the tab bar itself, so the two always meet with no gap (issue 264). */}
+      <div className="fixed inset-x-0 bottom-0 z-50">
       {more ? (
-        <nav ref={menu} aria-label="More" id="more-menu" data-testid="more-menu" className="fixed inset-x-0 z-50 rounded-t-popup bg-slate-950 p-3 text-slate-200 shadow-popup" style={{ bottom: 'calc(3.5rem + env(safe-area-inset-bottom))' }}>
-          <ul className="grid grid-cols-2 gap-2">
+        <nav ref={menu} aria-label="More" id="more-menu" data-testid="more-menu" className="absolute inset-x-0 bottom-full max-h-[70dvh] overflow-y-auto rounded-t-popup border-t border-slate-800 bg-slate-950 p-2 text-slate-200 shadow-popup">
+          <ul className="flex flex-col gap-0.5">
             {[...rest, ...(showDev ? ([['/dev', 'Dev', Wrench]] as const) : [])].map(([href, label, Icon]) => {
               const here = isHere(path, href);
               return (
                 <li key={href}>
-                  <Link href={href} aria-current={here ? 'page' : undefined} className={cn('flex min-h-12 items-center gap-3 rounded-md px-3 text-base font-medium', here ? 'bg-slate-800 text-white' : 'hover:bg-slate-900')}>
+                  <Link href={href} aria-current={here ? 'page' : undefined} className={cn(row, here ? 'bg-slate-800 text-white' : '')}>
                     <Icon size={20} aria-hidden="true" className={here ? 'text-beacon' : undefined} />{label}
                   </Link>
                 </li>
               );
             })}
+            {/* Report a problem lives here on a phone instead of floating over cards (issue 261). */}
+            <li><button type="button" className={row} data-testid="more-feedback" onClick={() => { setMore(false); window.dispatchEvent(new Event(OPEN_FEEDBACK)); }}><Bug size={20} aria-hidden="true" />Report a problem</button></li>
+            <li><form action="/auth/signout" method="post"><button type="submit" className={row} data-testid="more-sign-out"><LogOut size={20} aria-hidden="true" />Sign out</button></form></li>
           </ul>
         </nav>
       ) : null}
-      <nav aria-label="Main" data-testid="tab-bar" className="fixed inset-x-0 bottom-0 z-50 flex border-t border-slate-800 bg-slate-950 text-slate-300" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <nav aria-label="Main" data-testid="tab-bar" className="flex border-t border-slate-800 bg-slate-950 text-slate-300" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {NAV.filter(([href]) => TABS.includes(href)).map(([href, label, Icon]) => {
           const here = isHere(path, href) && !more;
           return (
@@ -132,6 +140,7 @@ export function MobileTabs({ showDev, live = false, only, admin = false }: { sho
           {more ? <X size={22} aria-hidden="true" className="text-beacon" /> : <Menu size={22} aria-hidden="true" className={inMore ? 'text-beacon' : undefined} />}More
         </button>
       </nav>
+      </div>
     </div>
   );
 }

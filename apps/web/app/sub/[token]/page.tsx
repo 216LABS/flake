@@ -57,13 +57,13 @@ export default async function SubPortal({ params, searchParams }: { params: Prom
           <Card data-testid="sub-statement">
             <Eyebrow className="mb-2">Statement, {p.from} to {p.to}</Eyebrow>
             {statement.lines.length || statement.season.length ? (
-              <Table>
+              <Table stack>
                 <thead><tr><Th>Driver</Th><Th>Storm</Th><Th className="text-right">Visits</Th><Th className="text-right">Amount</Th></tr></thead>
                 <tbody>
-                  {statement.lines.map((l) => <tr key={`${l.crew_id}-${l.storm_id}`} data-testid="sub-line"><Td>{l.driver}</Td><Td>{l.storm}</Td><Td className="text-right tabular-nums">{l.visits}</Td><Td className="text-right tabular-nums">{money(l.amount_cents)}</Td></tr>)}
-                  {statement.season.map((s) => <tr key={`season-${s.driver}`}><Td>{s.driver}</Td><Td>Season flat rate</Td><Td /><Td className="text-right tabular-nums">{money(s.amount_cents)}</Td></tr>)}
-                  {statement.drivers.length > 1 ? statement.drivers.map((d) => <tr key={`total-${d.crew_id}`} className="text-muted"><Td>{d.driver}</Td><Td>Driver total</Td><Td className="text-right tabular-nums">{d.visits}</Td><Td className="text-right tabular-nums">{money(d.total_cents)}</Td></tr>) : null}
-                  <tr className="font-semibold"><Td>{who.sub.name}</Td><Td>Total</Td><Td className="text-right tabular-nums">{statement.visits}</Td><Td className="text-right tabular-nums" data-testid="sub-total">{money(statement.total_cents)}</Td></tr>
+                  {statement.lines.map((l) => <tr key={`${l.crew_id}-${l.storm_id}`} data-testid="sub-line"><Td className="font-medium">{l.driver}</Td><Td label="Storm">{l.storm}</Td><Td label="Visits" className="text-right tabular-nums">{l.visits}</Td><Td label="Amount" className="text-right tabular-nums">{money(l.amount_cents)}</Td></tr>)}
+                  {statement.season.map((s) => <tr key={`season-${s.driver}`}><Td className="font-medium">{s.driver}</Td><Td label="Storm">Season flat rate</Td><Td /><Td label="Amount" className="text-right tabular-nums">{money(s.amount_cents)}</Td></tr>)}
+                  {statement.drivers.length > 1 ? statement.drivers.map((d) => <tr key={`total-${d.crew_id}`} className="text-muted"><Td>{d.driver}</Td><Td label="For">Driver total</Td><Td label="Visits" className="text-right tabular-nums">{d.visits}</Td><Td label="Amount" className="text-right tabular-nums">{money(d.total_cents)}</Td></tr>) : null}
+                  <tr className="font-semibold"><Td>{who.sub.name}</Td><Td label="For">Total</Td><Td label="Visits" className="text-right tabular-nums">{statement.visits}</Td><Td label="Amount" className="text-right tabular-nums" data-testid="sub-total">{money(statement.total_cents)}</Td></tr>
                 </tbody>
               </Table>
             ) : <p className="text-sm text-muted">No paid work in these dates.</p>}

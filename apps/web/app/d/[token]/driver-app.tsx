@@ -119,6 +119,21 @@ export function DriverApp({ token, build }: { token: string; build?: string }) {
   const runKey = `run:${token}`;
   const localKey = `local:${token}`;
 
+  // First-open tips (STAR, Dec 2): add to the Home Screen, and keep the screen on, since the office only sees a driver
+  // while this page is open. Shown until tapped away; not inside the installed app, which is already on the Home Screen.
+  const [tips, setTips] = useState(false);
+  useEffect(() => {
+    try {
+      const installed = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+      setTips(!localStorage.getItem('flake.driver.tips') && !installed ? true : false);
+    } catch {
+      // Private mode without storage: skip the tips rather than show them on every open.
+    }
+  }, []);
+  const hideTips = () => {
+    setTips(false);
+    try { localStorage.setItem('flake.driver.tips', '1'); } catch { /* nothing to remember it in */ }
+  };
   const t = useCallback((key: DictKey, vars?: Record<string, string | number>) => translate(lang, key, vars), [lang]);
 
   const saveLocal = useCallback((next: LocalState) => {
@@ -655,6 +670,9 @@ export function DriverApp({ token, build }: { token: string; build?: string }) {
         )}
 
         {canUndo ? <BigButton className="w-full" onClick={undo} data-testid="undo">{t('undo_last')}</BigButton> : null}
+
+        {/* Under the stop, so Arrive stays on the first screen of a small phone. */}
+        {tips && !onSiteView ? <div className="rounded-lg bg-slate-800 p-3 text-base text-white" data-testid="driver-tips"><p>{t('tip_home')}</p><p className="mt-2">{t('tip_screen')}</p><button type="button" className="mt-2 min-h-[60px] min-w-[60px] rounded-lg bg-slate-600 px-5 font-bold" data-testid="driver-tips-ok" onClick={hideTips}>{t('got_it')}</button></div> : null}
 
         {next && next.status !== 'onsite' && run.storm.status === 'active' && remaining.length > 1 ? (
           <section>

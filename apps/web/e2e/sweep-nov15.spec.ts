@@ -186,14 +186,16 @@ test('feedback goes to the Flake team with the page, and the storm-night guide o
   await login(page);
   await page.goto('/billing');
   const text = `Could not find the void button ${randomUUID().slice(0, 4)}`;
-  await page.getByTestId('feedback-open').click();
+  // On a phone Report a problem is in More (issue 261).
+  const openFeedback = async () => { await page.getByTestId('more-tab').click(); await page.getByTestId('more-feedback').click(); };
+  await openFeedback();
   await page.getByTestId('feedback-message').fill(text);
   await page.getByTestId('feedback-send').click();
   await expect(page.getByTestId('feedback-sent')).toBeVisible();
   await page.goto('/admin/feedback');
   await expect(page.getByTestId('feedback-item').filter({ hasText: text })).toContainText('on /billing');
   await page.goto('/dashboard');
-  await page.getByTestId('feedback-open').click();
+  await openFeedback();
   await page.getByTestId('help-link').click();
   await expect(page.getByRole('heading', { name: 'Storm-night guide' })).toBeVisible();
 });

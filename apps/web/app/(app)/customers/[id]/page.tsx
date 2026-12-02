@@ -46,7 +46,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         {c.archived_at ? <ArchiveCustomer id={c.id} name={c.name} archived /> : <Link href={`/customers/new?customer=${c.id}`} className={buttonVariants({ variant: 'accent' })} data-testid="add-site">Add a site</Link>}
       </>} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <CustomerEditor customer={c} canEdit={ctx.role !== 'viewer'} />
+        <CustomerEditor customer={c} canEdit={ctx.role !== 'viewer'} paymentsReady={Boolean(ctx.tenant.stripe_account_id && ctx.tenant.stripe_charges_enabled)} />
         <Card>
           <h2 className="font-semibold">Notices and payment</h2>
           <p className="mt-1 text-sm">Texts: {c.notify_sms ? 'yes' : 'no'}. Emails: {c.notify_email ? 'yes' : 'no'}.</p>

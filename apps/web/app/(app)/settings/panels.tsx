@@ -232,14 +232,15 @@ export function TeamPanel({ members, me, branches = [] }: { members: { user_id: 
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {dialog}
       <div className="min-w-0 lg:col-span-2">
-        <Table>
+        {/* Stacks into one card per person on a phone, role and buttons on their own rows (issue 269). */}
+        <Table stack>
           <thead><tr><Th>Email</Th><Th>Role</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           <tbody>
             {members.map((m) => (
               <tr key={m.user_id} data-testid="team-row">
-                <Td>{m.email}{m.pending ? <Badge tone="amber" className="ml-2" data-testid="team-pending">invited, not signed in yet</Badge> : null}{branchNames(m.branch_ids) ? <span className="block text-xs text-muted" data-testid="team-branches">Only {branchNames(m.branch_ids)}</span> : null}</Td>
-                <Td>{m.user_id !== me ? (
-                  <Select aria-label={`Role for ${m.email ?? 'this person'}`} className="h-8 w-36 py-0 text-xs" value={m.role} data-testid="team-role-change" disabled={busy} onChange={(e) => {
+                <Td className="wrap-anywhere">{m.email}{m.pending ? <Badge tone="amber" className="ml-2" data-testid="team-pending">invited, not signed in yet</Badge> : null}{branchNames(m.branch_ids) ? <span className="block text-xs text-muted" data-testid="team-branches">Only {branchNames(m.branch_ids)}</span> : null}</Td>
+                <Td label="Role">{m.user_id !== me ? (
+                  <Select aria-label={`Role for ${m.email ?? 'this person'}`} className="h-10 w-full py-0 text-sm sm:h-8 sm:w-36 sm:text-xs" value={m.role} data-testid="team-role-change" disabled={busy} onChange={(e) => {
                     const next = e.target.value;
                     // Becoming a branch manager needs branches: start them on the first, changeable below.
                     const ids = limitable(next) ? (m.branch_ids?.length ? m.branch_ids : next === 'branch_manager' ? [branches[0]!.id] : null) : null;
@@ -258,7 +259,7 @@ export function TeamPanel({ members, me, branches = [] }: { members: { user_id: 
                   </details>
                 ) : null}</Td>
                 <Td>{m.user_id !== me ? (
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-2 max-sm:mt-1">
                     {m.pending ? <Button size="sm" variant="ghost" data-testid="team-resend" disabled={busy} onClick={() => void run(async () => { await api(`/api/settings/team/${m.user_id}`, { method: 'POST' }); }, `Sent the invite to ${m.email} again.`)}>Resend invite</Button> : null}
                     <Button size="sm" variant="ghost" data-testid="team-remove" onClick={async () => {
                       if (!(await ask({ title: `Remove ${m.email ?? 'this person'}?`, body: 'They lose access to your company right away.', confirm: 'Remove', danger: true }))) return;
@@ -297,9 +298,10 @@ export function PaymentsPanel({ connected, enabled, payInstructions, available =
     <div className="max-w-xl space-y-4">
     <PayInstructions saved={payInstructions} />
     <Card>
-      <h2 className="font-semibold">Stripe</h2>
-      <p className="mt-1 text-sm">Status: <Badge tone={enabled ? 'green' : connected ? 'amber' : 'gray'} data-testid="stripe-status">{enabled ? 'Charges enabled' : connected ? 'Finish onboarding' : 'Not connected'}</Badge></p>
-      <p className="mt-2 text-sm text-muted">Payments go straight to your own Stripe account. You pay Stripe&apos;s fees, Stripe handles disputes and losses, and you log in to your own Stripe Dashboard. Flake takes a small application fee on each payment, shown on every billing review. You can skip this and use Flake without online payments.</p>
+      <h2 className="font-semibold">{available || enabled ? 'Stripe' : 'Card and bank payments'}</h2>
+      {/* Card payments off on the platform: no status or fee talk for something they can't turn on (STAR, Dec 2). */}
+      {available || enabled ? <><p className="mt-1 text-sm">Status: <Badge tone={enabled ? 'green' : connected ? 'amber' : 'gray'} data-testid="stripe-status">{enabled ? 'Charges enabled' : connected ? 'Finish onboarding' : 'Not connected'}</Badge></p>
+      <p className="mt-2 text-sm text-muted">Payments go straight to your own Stripe account. You pay Stripe&apos;s fees, Stripe handles disputes and losses, and you log in to your own Stripe Dashboard. Flake takes a small application fee on each payment, shown on every billing review. You can skip this and use Flake without online payments.</p></> : null}
       {/* Once charges are on there's nothing left to onboard; a dead button there read as broken (QA walk). */}
       {/* No Stripe keys on the platform: say so instead of a button that only errors (issue 175). */}
       {!available && !enabled ? <p className="mt-3 rounded-md bg-tint p-3 text-sm" data-testid="stripe-unavailable">Card and bank payments aren&apos;t available in Flake yet. You can still send bills as PDFs, mark them paid when the check comes, and tell customers how to pay above.</p> : enabled ? <p className="mt-3 text-sm" data-testid="stripe-done">You&apos;re set up. Payouts, refunds and disputes are in your Stripe Dashboard.</p> : <Button className="mt-3" variant="accent" disabled={busy} data-testid="stripe-connect" onClick={() => run(async () => { window.location.href = (await api('/api/settings/stripe', { method: 'POST' })).url; }, 'Opening Stripe...')}>{connected ? 'Continue onboarding' : 'Connect Stripe'}</Button>}
@@ -504,7 +506,7 @@ export function PlanPanel({ plan, freeUntil, inSeason, available = true }: { pla
       <Card className="max-w-xl">
         <h2 className="font-semibold">Plan</h2>
         <p className="mt-2 text-sm text-ink-2" data-testid="free-season">Free for the {seasonLabel(freeUntil ?? undefined)} season, through {freeUntil ? longDate(freeUntil) : 'the end of the season'}: every feature is on, with <b>unlimited sites</b>. No card needed. Pricing for next season will be announced before it starts, and nobody is charged without agreeing first.</p>
-        <p className="mt-2 text-sm text-muted">Card and bank payments through Flake carry Stripe&apos;s fees and a small Flake fee. Both are shown on each bill before you send it.</p>
+        {available ? <p className="mt-2 text-sm text-muted">Card and bank payments through Flake carry Stripe&apos;s fees and a small Flake fee. Both are shown on each bill before you send it.</p> : null}
       </Card>
     );
   }

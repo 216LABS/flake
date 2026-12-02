@@ -7,9 +7,13 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/client';
 
+/** The More sheet's "Report a problem" row opens the same card on a phone (issue 261). */
+export const OPEN_FEEDBACK = 'flake:feedback';
+
 /**
- * A round "Report a problem" button pinned to the bottom-right of every office screen, for the pilot (issue 186). It
- * opens a small card (a sheet above the tab bar on a phone) that goes to the Flake team with the page it was sent from.
+ * A round "Report a problem" button pinned to the bottom-right of every office screen on a desk, for the pilot (issue
+ * 186). On a phone it covered card content (issue 261), so there it lives in the More sheet instead. It opens a small
+ * card (a sheet above the tab bar on a phone, over a dimmed page) that goes to the Flake team with the page it was sent from.
  */
 export function FeedbackButton() {
   const path = usePathname();
@@ -26,6 +30,16 @@ export function FeedbackButton() {
     // Focus goes back where it came from.
     requestAnimationFrame(() => trigger.current?.focus());
   };
+
+  useEffect(() => {
+    const show = () => {
+      setOpen(true);
+      setState((st) => (st === 'sent' ? 'idle' : st));
+      setError(null);
+    };
+    window.addEventListener(OPEN_FEEDBACK, show);
+    return () => window.removeEventListener(OPEN_FEEDBACK, show);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -59,10 +73,11 @@ export function FeedbackButton() {
             if (state === 'sent') setState('idle');
             setError(null);
           }}
-          className="fixed right-4 z-40 flex size-12 items-center justify-center rounded-full bg-slate-950 text-white shadow-popup ring-2 ring-white/70 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:bottom-6 md:right-6 bottom-[calc(4.25rem+env(safe-area-inset-bottom))]"
+          className="fixed right-4 z-40 flex size-12 items-center max-md:hidden justify-center rounded-full bg-slate-950 text-white shadow-popup ring-2 ring-white/70 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:bottom-6 md:right-6 bottom-[calc(4.25rem+env(safe-area-inset-bottom))]"
         >
           {open ? <X size={22} aria-hidden="true" /> : <Bug size={22} aria-hidden="true" />}
         </button>
+        {open ? <button type="button" aria-label="Close" tabIndex={-1} data-read className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] md:hidden" data-testid="feedback-backdrop" onClick={close} /> : null}
         {open ? (
           <section
             ref={card}
@@ -70,7 +85,7 @@ export function FeedbackButton() {
             role="dialog"
             aria-labelledby="feedback-title"
             data-testid="feedback"
-            className="fixed inset-x-0 z-40 rounded-t-popup border border-line-faint bg-surface p-4 shadow-popup bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-20 md:right-6 md:w-96 md:rounded-surface"
+            className="fixed inset-x-0 z-50 rounded-t-popup border border-line-faint bg-surface p-4 shadow-popup bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-20 md:right-6 md:w-96 md:rounded-surface"
           >
             <h2 id="feedback-title" className="pr-8 font-semibold">Report a problem</h2>
             <button type="button" aria-label="Close" className="absolute right-2 top-2 flex size-10 items-center justify-center rounded-full text-muted hover:text-ink" onClick={close}><X size={18} aria-hidden="true" /></button>

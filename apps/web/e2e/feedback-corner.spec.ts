@@ -21,21 +21,39 @@ async function coversNothing(page: Page) {
   });
 }
 
-for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-  test(`the report button is in the corner on every office page and covers nothing, ${size.width} wide`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await login(page);
-    for (const path of PAGES) {
-      await page.goto(path);
-      const btn = page.getByTestId('feedback-open');
-      await expect(btn, path).toBeInViewport();
-      await expect(btn).toHaveAccessibleName('Report a problem');
-      expect(await coversNothing(page), path).toEqual([]);
-    }
-  });
-}
+test('on a desk the report button is in the corner on every office page and covers nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page);
+  for (const path of PAGES) {
+    await page.goto(path);
+    const btn = page.getByTestId('feedback-open');
+    await expect(btn, path).toBeInViewport();
+    await expect(btn).toHaveAccessibleName('Report a problem');
+    expect(await coversNothing(page), path).toEqual([]);
+  }
+});
+
+/** Issue 261: on a phone nothing floats over cards; Report a problem is in More, and its sheet dims the page. */
+test('on a phone the report is in More, two taps from any page, over a dimmed page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  for (const path of ['/dashboard', '/customers', '/admin/companies']) {
+    await page.goto(path);
+    await expect(page.getByTestId('feedback-open'), path).toBeHidden();
+  }
+  await page.getByTestId('more-tab').click();
+  await page.getByTestId('more-feedback').click();
+  await expect(page.getByTestId('more-menu')).toHaveCount(0);
+  await expect(page.getByTestId('feedback')).toBeInViewport();
+  await expect(page.getByTestId('feedback-message')).toBeFocused();
+  await expect(page.getByTestId('feedback-backdrop')).toBeVisible();
+  // Tapping the dimmed page above the sheet closes it.
+  await page.mouse.click(195, 60);
+  await expect(page.getByTestId('feedback')).toBeHidden();
+});
 
 test('the card opens with focus in it, Esc or Cancel closes it and focus returns', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await login(page);
   await page.goto('/customers');
   const btn = page.getByTestId('feedback-open');

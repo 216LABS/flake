@@ -104,7 +104,7 @@ export default async function Dashboard() {
   const noAlertPhones = canEdit && pushKey && staffPhones === 0;
   const setup: { done: boolean; text: string; href: string; more?: { text: string; href: string }; optional?: boolean }[] = ctx.role !== 'owner' ? [] : [
     { done: Boolean(t.business_legal_name?.trim()) && hasAddress, text: 'Add your legal business name and address', href: can.sms ? '/settings?tab=sms' : '/settings?tab=company' },
-    { done: rateChecked, text: 'Check your prices. Flake starts with typical ones.', href: '/settings?tab=rate' },
+    { done: rateChecked, text: 'Check your prices. Flake starts with placeholder numbers, not market rates.', href: '/settings?tab=rate' },
     { done: data.customers[0]!.n > 0, text: data.customers[0]!.all ? 'Add a customer' : 'Add your first customer and lot', href: '/customers/new', more: { text: 'Have a list? Import it', href: '/customers/import' } },
     { done: data.customers[0]!.n > 0 && data.unquoted[0]!.n === 0, text: 'Quote your lots. A lot with no quote never triggers or bills.', href: '/customers#unquoted-lots' },
     { done: data.crew[0]!.n > 0, text: 'Add your drivers', href: '/settings?tab=crew', more: { text: 'Have a list? Import it', href: '/settings/crew-import' } },
@@ -148,7 +148,20 @@ export default async function Dashboard() {
         <section className="mb-6 overflow-hidden rounded-md bg-slate-950 text-white" data-testid="conditions">
           {areas.length > 1 ? (
             <div className="p-4" data-testid="area-weather">
-              <table className="w-full text-sm">
+              {/* On a phone one card per area, the one at its trigger first, the trigger state as a big word (issue 271). */}
+              <div className="space-y-2 sm:hidden" data-testid="area-cards">
+                {[...areas].sort((a, b) => rank(b) - rank(a)).map((a) => (
+                  <div key={a.area} className="rounded-md bg-slate-900 p-3" data-testid="area-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0"><p className="font-semibold [overflow-wrap:anywhere]">{a.area}</p><p className="text-sm text-slate-300">{a.lots} {a.lots === 1 ? 'lot' : 'lots'}</p></div>
+                      <p className="shrink-0 text-right"><span className="tabular font-display text-2xl">{fmt(a.forecast_in)}</span><span className="block text-xs text-slate-300">next 12 h</span></p>
+                    </div>
+                    <p className={a.trigger.plow ? 'mt-2 font-bold text-beacon' : a.trigger.salt ? 'mt-2 font-semibold text-amber-300' : 'mt-2 text-slate-300'}>{a.trigger.text}{a.at_trigger ? `: ${a.at_trigger} ${a.at_trigger === 1 ? 'lot' : 'lots'} at plow trigger` : a.near_trigger ? `: ${a.near_trigger} close to plow trigger` : ''}</p>
+                    {a.range_in || a.radar_1h_in ? <p className="mt-1 text-sm text-slate-300">{a.range_in ? `Models: ${a.range_in[0]} to ${a.range_in[1]}"` : ''}{a.range_in && a.radar_1h_in ? '. ' : ''}{a.radar_1h_in ? `Radar: ${a.radar_1h_in}" last hour` : ''}</p> : null}
+                  </div>
+                ))}
+              </div>
+              <table className="w-full text-sm max-sm:hidden">
                 <thead><tr className="text-left text-xs uppercase tracking-wider text-slate-300"><th className="pb-2 font-semibold">Area</th><th className="pb-2 font-semibold">Next 12 h</th><th className="pb-2 font-semibold max-sm:hidden">Elapsed</th><th className="pb-2 font-semibold max-sm:hidden">Temp</th><th className="pb-2 font-semibold">Trigger</th></tr></thead>
                 <tbody>
                   {areas.map((a) => (
@@ -326,4 +339,9 @@ function Notice({ tone, text, action, testId }: { tone: 'danger' | 'warn' | 'inf
       {action}
     </div>
   );
+}
+
+/** Which area to show first on a phone: at its plow trigger, then salt, then close to it, then the rest. */
+function rank(a: { trigger: { plow?: unknown; salt?: unknown }; at_trigger?: number | null; near_trigger?: number | null }) {
+  return (a.trigger.plow ? 8 : 0) + (a.trigger.salt ? 4 : 0) + (a.at_trigger ? 2 : 0) + (a.near_trigger ? 1 : 0);
 }

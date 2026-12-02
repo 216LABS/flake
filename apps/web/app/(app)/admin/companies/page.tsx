@@ -66,21 +66,22 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
                   <span className="block text-xs text-muted">Joined {day(r.created_at)}, last sign-in {day(r.last_login)}</span>
                   {badges.length ? <span className="mt-1 flex flex-wrap gap-1" data-testid="company-badges">{badges.map((b) => <Badge key={b.key} tone={b.tone} data-badge={b.key}>{b.text}</Badge>)}</span> : null}
                 </Td>
+                {/* Numbers first and bold, zeros muted, so a company that needs a look stands out (issue 262). */}
                 <Td label="Setup" className="text-sm"><div className="min-w-0">
-                  <span className="block">{r.customers} customers, {r.lots} lots ({r.lots_with_forecast} with forecast)</span>
-                  <span className="block" data-testid="company-contracts">{r.signed} signed, {r.unsigned} waiting to sign</span>
-                  <span className="block text-muted">{r.drivers} drivers, {r.routes} routes</span>
+                  <span className="block"><N n={r.customers} one="customer" />, <N n={r.lots} one="lot" /> <span className="text-muted">({r.lots_with_forecast} with forecast)</span></span>
+                  <span className="block" data-testid="company-contracts"><N n={r.signed} one="signed" many="signed" />, <N n={r.unsigned} one="waiting to sign" many="waiting to sign" warn /></span>
+                  <span className="block"><N n={r.drivers} one="driver" />, <N n={r.routes} one="route" /></span>
                 </div></Td>
                 <Td label="Alerts" className="text-sm"><div className="min-w-0">
-                  <span className="block" data-testid="company-phones">{r.phones_with_alerts} {r.phones_with_alerts === 1 ? 'phone' : 'phones'} with alerts</span>
-                  <span className="block">{r.open_alerts} open snow {r.open_alerts === 1 ? 'alert' : 'alerts'}</span>
-                  <span className="block"><Link className={entityLink} href="/admin/sending">Sending {r.outbound_enabled ? 'on' : 'off'}</Link>{r.blocked_7d ? <span className="text-muted">, {r.blocked_7d} held this week</span> : null}</span>
+                  <span className="block" data-testid="company-phones"><N n={r.phones_with_alerts} one="phone" /> with alerts</span>
+                  <span className="block"><N n={r.open_alerts} one="open snow alert" warn /></span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2"><Link href="/admin/sending" className="inline-flex" aria-label={`Sending ${r.outbound_enabled ? 'on' : 'off'}: open the sending switch`} data-testid="company-sending"><Badge tone={r.outbound_enabled ? 'green' : 'gray'}>Sending {r.outbound_enabled ? 'on' : 'off'}</Badge></Link>{r.blocked_7d ? <span className="text-muted">{r.blocked_7d} held this week</span> : null}</span>
                 </div></Td>
                 <Td label="Storms" className="text-sm"><div className="min-w-0">
-                  {r.storms_running.length ? r.storms_running.map((s, i) => <span key={i} className="block" data-testid="company-storm">{s.name}: running since {fmtLocal(s.started_at, tz)}, {s.visits} visits</span>) : <span className="block text-muted">None running</span>}
-                  <span className="block text-muted">{r.visits_7d} visits in 7 days</span>
+                  {r.storms_running.length ? r.storms_running.map((s, i) => <span key={i} className="block font-semibold text-warn-ink" data-testid="company-storm">{s.name}: running since {fmtLocal(s.started_at, tz)}, {s.visits} visits</span>) : <span className="block text-muted">None running</span>}
+                  <span className="block"><N n={r.visits_7d} one="visit" /> in 7 days</span>
                 </div></Td>
-                <Td label="Bills" className="text-sm">{r.bills_review} in review, {r.bills_out} approved, {r.bills_paid} paid</Td>
+                <Td label="Bills" className="text-sm"><N n={r.bills_review} one="in review" many="in review" warn />, <N n={r.bills_out} one="approved" many="approved" />, <N n={r.bills_paid} one="paid" many="paid" /></Td>
               </tr>
             );
           })}
@@ -89,4 +90,10 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
       </Table>
     </>
   );
+}
+
+/** A count with its noun: bold when it's something, muted at zero, amber when it's something to act on. */
+function N({ n, one, many, warn = false }: { n: number; one: string; many?: string; warn?: boolean }) {
+  const word = n === 1 ? one : (many ?? `${one}s`);
+  return <span className={n ? (warn ? 'font-semibold text-warn-ink' : 'font-semibold text-ink') : 'text-muted'}>{n} {word}</span>;
 }

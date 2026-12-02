@@ -123,11 +123,11 @@ export default async function Portal({ params }: { params: Promise<{ token: stri
               {s.visits.length > 10 ? (
                 <details className="mt-2">
                   <summary className="cursor-pointer text-sm font-semibold text-ink-2">All {s.visits.length} visits</summary>
-                  <Table className="mt-2">
+                  <Table stack className="mt-2">
                     <thead><tr><Th>Date</Th><Th>Time</Th><Th>Done</Th><Th>Photos</Th></tr></thead>
                     <tbody>
                       {s.visits.slice(10).map((v) => (
-                        <tr key={v.id}><Td>{day(v.arrived)}</Td><Td className="tabular">{span(v.arrived, v.departed)}</Td><Td>{v.services.flatMap((x) => (SERVICE[x] ? [SERVICE[x]] : [])).join(', ')}</Td><Td>{v.photos.map((p, i) => <a key={p.id} className="mr-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-control border border-line px-2 text-sm font-medium hover:border-ink" href={photo(p.id)} target="_blank" rel="noopener" aria-label={`Photo ${i + 1}`}>{i + 1}</a>)}</Td></tr>
+                        <tr key={v.id}><Td className="font-medium">{day(v.arrived)}</Td><Td label="Time" className="tabular">{span(v.arrived, v.departed)}</Td><Td label="Done">{v.services.flatMap((x) => (SERVICE[x] ? [SERVICE[x]] : [])).join(', ')}</Td><Td label="Photos">{v.photos.map((p, i) => <a key={p.id} className="mr-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-control border border-line px-2 text-sm font-medium hover:border-ink" href={photo(p.id)} target="_blank" rel="noopener" aria-label={`Photo ${i + 1}`}>{i + 1}</a>)}</Td></tr>
                       ))}
                     </tbody>
                   </Table>

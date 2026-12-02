@@ -28,7 +28,8 @@ export const buttonVariants = cva(
         ghost: 'text-muted hover:bg-tint-2 hover:text-ink',
         danger: 'bg-red-700 text-white shadow-drop hover:bg-red-800',
       },
-      size: { sm: 'h-8 px-3 text-sm', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' },
+      // On a touch screen even a small button is 44px tall (issue 267).
+      size: { sm: 'h-8 px-3 text-sm pointer-coarse:min-h-11', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' },
     },
     defaultVariants: { variant: 'primary', size: 'md' },
   },
@@ -69,7 +70,7 @@ export function Segmented<T extends string>({ label, name, value, options, onCha
       <legend className="mb-1 block text-sm font-semibold text-ink">{label}</legend>
       <div className="flex gap-1 rounded-control bg-tint-2 p-1">
         {options.map(([v, text]) => (
-          <label key={v} className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-row px-2 text-center text-sm font-medium text-muted transition-[background-color,box-shadow] duration-150 hover:text-ink has-[:checked]:bg-surface has-[:checked]:font-semibold has-[:checked]:text-ink has-[:checked]:shadow-drop has-[:checked]:ring-1 has-[:checked]:ring-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-ink motion-reduce:transition-none">
+          <label key={v} className="flex min-h-9 pointer-coarse:min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-row px-2 text-center text-sm font-medium text-muted transition-[background-color,box-shadow] duration-150 hover:text-ink has-[:checked]:bg-surface has-[:checked]:font-semibold has-[:checked]:text-ink has-[:checked]:shadow-drop has-[:checked]:ring-1 has-[:checked]:ring-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-ink motion-reduce:transition-none">
             <input type="radio" className="sr-only" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
             {text}
           </label>

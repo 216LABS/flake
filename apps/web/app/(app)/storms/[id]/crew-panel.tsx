@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button } from '@flake/ui';
+import { Badge, Button, Table, Td, Th } from '@flake/ui';
 import { useState } from 'react';
 import { api } from '@/lib/client';
 
@@ -57,18 +57,17 @@ export function CrewReport({ rows }: { rows: { id: string; name: string; asked: 
   return (
     <section className="mt-6 max-w-3xl" data-testid="crew-report">
       <h2 className="font-display mb-2 text-lg font-semibold">Crew this storm</h2>
-      <div className="overflow-x-auto rounded-md border border-line-faint bg-surface">
-        <table className="w-full text-sm">
-          <thead className="bg-tint text-left text-xs uppercase tracking-wide text-muted"><tr><th className="p-2">Driver</th><th className="p-2">Called out</th><th className="p-2">Reply</th><th className="p-2">No-show</th><th className="p-2">Handed off</th><th className="p-2">Took over</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-line-faint" data-testid="crew-report-row">
-                <td className="p-2 font-medium">{r.name}</td><td className="p-2">{r.asked ? 'Yes' : '-'}</td><td className="p-2">{r.reply ?? '-'}</td><td className="p-2">{r.no_show ? 'Yes' : '-'}</td><td className="p-2 tabular">{r.handed_off || '-'}</td><td className="p-2 tabular">{r.took_over || '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* One card per driver on a phone instead of a six-column table to scroll (issue 269). */}
+      <Table stack>
+        <thead><tr><Th>Driver</Th><Th>Called out</Th><Th>Reply</Th><Th>No-show</Th><Th>Handed off</Th><Th>Took over</Th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} data-testid="crew-report-row">
+              <Td className="font-medium">{r.name}</Td><Td label="Called out">{r.asked ? 'Yes' : '-'}</Td><Td label="Reply">{r.reply ?? '-'}</Td><Td label="No-show">{r.no_show ? 'Yes' : '-'}</Td><Td label="Handed off" className="tabular">{r.handed_off || '-'}</Td><Td label="Took over" className="tabular">{r.took_over || '-'}</Td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
     </section>
   );
 }

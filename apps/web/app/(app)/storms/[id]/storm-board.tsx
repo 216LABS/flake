@@ -513,7 +513,7 @@ export function StormBoard({ stormId, tz, initial, layers, canEdit, canText, com
             const laneStops = laneRuns.flatMap((r) => r.stops);
             return (
               <section key={name} className="w-full shrink-0 snap-start rounded-surface border-t-4 bg-tint-2 p-2 md:w-80" style={{ borderTopColor: truckColor(name) }} data-testid="truck-lane">
-                <header className="sticky top-12 z-[1] -mx-2 -mt-2 mb-2 rounded-t-surface bg-tint-2 px-3 pb-1 pt-2 md:top-0">
+                <header className="sticky top-0 z-[1] -mx-2 -mt-2 mb-2 rounded-t-surface bg-tint-2 px-3 pb-1 pt-2 md:top-0">
                   <div className="flex items-baseline justify-between gap-2"><h2 className="font-display text-lg font-semibold leading-tight">{name}</h2><div className="tabular shrink-0 text-xs font-medium text-muted" data-testid="run-progress">{runProgress(laneStops)}</div></div>
                 </header>
                 {laneRuns.map((r) => (

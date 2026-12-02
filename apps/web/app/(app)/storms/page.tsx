@@ -52,10 +52,11 @@ export default async function Storms({ searchParams }: { searchParams: Promise<{
             // live so the one being worked is all that shows (issue 187, Flip's clarification).
             const card = (s: (typeof listed)[number]) => (
               <li key={s.id}>
-                <Link href={`/storms/${s.id}`}>
-                  <Card className={cn('flex items-center justify-between transition-colors hover:border-ink', s.status === 'active' && 'border-beacon')}>
-                    <div><div className="font-display text-lg font-semibold leading-tight">{s.name}</div><div className="text-sm text-muted">{stormWhen(s.started_at, ctx.tenant.timezone)}</div></div>
-                    <Badge tone={stormStatus(s.status, !data.withBills.includes(s.id)).tone}>{stormStatus(s.status, !data.withBills.includes(s.id)).word}</Badge>
+                {/* block: the touch rule makes list links inline-block, which shrank each card to its text (issue 263). */}
+                <Link href={`/storms/${s.id}`} className="block" data-testid="storm-card">
+                  <Card className={cn('flex items-start justify-between gap-3 transition-colors hover:border-ink', s.status === 'active' && 'border-beacon')}>
+                    <div className="min-w-0 flex-1"><div className="font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{s.name}</div><div className="text-sm text-muted">{stormWhen(s.started_at, ctx.tenant.timezone)}</div></div>
+                    <Badge className="mt-0.5 shrink-0" tone={stormStatus(s.status, !data.withBills.includes(s.id)).tone}>{stormStatus(s.status, !data.withBills.includes(s.id)).word}</Badge>
                   </Card>
                 </Link>
               </li>

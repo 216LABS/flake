@@ -1,5 +1,6 @@
 import { contract, customer, desc, inArray, site } from '@flake/db';
-import { Badge, buttonVariants, EmptyState, Input, PageHeader, Table, Td, Th } from '@flake/ui';
+import { Badge, buttonVariants, cn, EmptyState, Input, PageHeader, Table, Td, Th } from '@flake/ui';
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { asUser, requirePage } from '@/lib/auth';
 import { ButtonLink, FilterTabs } from '@/components/links';
@@ -10,7 +11,9 @@ export const metadata = { title: 'Customers' };
 
 /** A page of customers at a time (issue 146): 227 rows on a phone is 23 screens. */
 const PAGE = 100;
-const SORTS = { newest: 'Newest first', name: 'Name, A to Z', sites: 'Most sites' } as const;
+/** The header's side actions as plain text buttons on a phone, so New customer stays the one button on the row (issue 265). */
+const PHONE_QUIET = 'max-md:border-transparent max-md:bg-transparent max-md:px-2 max-md:shadow-none';
+const SORTS = { newest: 'Newest', name: 'A to Z', sites: 'Most sites' } as const;
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ archived?: string; q?: string; waiting?: string; sort?: string; all?: string }> }) {
   const params = await searchParams;
@@ -41,17 +44,17 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const keep = (extra: Record<string, string>) => `/customers?${new URLSearchParams({ ...(showArchived ? { archived: '1' } : {}), ...(params.q ? { q: params.q } : {}), ...(sort !== 'newest' ? { sort } : {}), ...extra }).toString()}`;
   return (
     <>
-      <PageHeader title={showArchived ? 'Archived customers' : 'Customers'} actions={ctx.role !== 'viewer' && !showArchived ? <><Link href="/bids" className={buttonVariants({ variant: 'outline' })} data-testid="open-bids">Bids and renewals</Link><Link href="/customers/import" className={buttonVariants({ variant: 'outline' })} data-testid="import-customers">Import</Link><Link href="/customers/new" className={buttonVariants({ variant: 'accent' })} data-testid="new-customer">New customer</Link></> : null} />
+      <PageHeader title={showArchived ? 'Archived customers' : 'Customers'} actions={ctx.role !== 'viewer' && !showArchived ? <><Link href="/bids" className={cn(buttonVariants({ variant: 'outline' }), PHONE_QUIET)} data-testid="open-bids"><span className="md:hidden">Bids</span><span className="max-md:hidden">Bids and renewals</span></Link><Link href="/customers/import" className={cn(buttonVariants({ variant: 'outline' }), PHONE_QUIET)} data-testid="import-customers">Import</Link><Link href="/customers/new" className={buttonVariants({ variant: 'accent' })} data-testid="new-customer">New customer</Link></> : null} />
       {archived.length || showArchived ? <FilterTabs label="Which customers" items={[{ href: '/customers', label: 'Active', active: !showArchived }, { href: '/customers?archived=1', label: `Archived (${archived.length})`, active: showArchived, testId: 'show-archived' }]} /> : null}
-      {/* On a phone the search gets its own full-width line; sort and Show sit under it. */}
+      {/* One row: search, sort, Show, so the first customer is on the first screen (issue 265). */}
       {listed.length > 8 || q ? (
-        <form className="mb-3 flex flex-wrap gap-2 sm:flex-nowrap" role="search" action="/customers">
+        <form className="mb-3 flex gap-2" role="search" action="/customers">
           {showArchived ? <input type="hidden" name="archived" value="1" /> : null}
-          <Input type="search" name="q" defaultValue={params.q ?? ''} aria-label="Search customers" placeholder="Search name, address, email or phone" className="basis-full sm:basis-auto" data-testid="customer-search" />
-          <select name="sort" defaultValue={sort} aria-label="Sort customers" className="h-10 flex-1 rounded-control border border-line bg-surface px-2 text-base sm:flex-none sm:text-sm" data-testid="customer-sort">
+          <Input type="search" name="q" defaultValue={params.q ?? ''} aria-label="Search customers" placeholder="Search customers" className="min-w-0 flex-1" data-testid="customer-search" />
+          <select name="sort" defaultValue={sort} aria-label="Sort customers" className="h-10 w-28 shrink-0 rounded-control border border-line bg-surface px-2 text-base sm:w-auto sm:text-sm" data-testid="customer-sort">
             {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <button type="submit" className={buttonVariants({ variant: 'outline' })}>Show</button>
+          <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'shrink-0 max-md:px-3')}>Show</button>
         </form>
       ) : null}
       {onlyWaiting ? <p className="mb-2 text-sm text-muted" data-testid="waiting-filter">Customers with a quote waiting for a signature. Signed on paper or agreed by phone? Open the customer and press Mark signed. <ButtonLink variant="ghost" size="sm" href="/customers">Show all</ButtonLink></p> : null}
@@ -65,9 +68,11 @@ export default async function Customers({ searchParams }: { searchParams: Promis
                 {/* On a phone the whole card opens the customer (issue 47). */}
                 <Td className="wrap-anywhere max-md:text-base">
                   <Link className="font-semibold text-ink underline-offset-2 hover:underline max-md:after:absolute max-md:after:inset-0" href={`/customers/${c.id}`}>{c.name}</Link>
-                  {waitingIds.has(c.id) ? <Badge tone="amber" className="ml-2 align-middle" data-testid="quote-waiting">Quote waiting</Badge> : null}
+                  {/* Its own line under the name on every row, so rows line up whatever the name's length (issue 265). */}
+                  {waitingIds.has(c.id) ? <span className="mt-1 block"><Badge tone="amber" data-testid="quote-waiting">Quote waiting</Badge></span> : null}
                   {/* On a phone one line says it all, so a long list stays scannable. */}
-                  <span className="block text-sm text-muted md:hidden" data-testid="customer-summary">{[kindLabel(c.kind), siteCount(c.id) === 1 ? '1 site' : `${siteCount(c.id)} sites`, billingLabel(c.billing_mode), c.stripe_payment_method_id ? 'payment on file' : 'no payment on file'].join(' · ')}</span>
+                  {/* Each fact stays whole; the line only breaks between them (issue 265). */}
+                  <span className="block text-sm text-muted md:hidden" data-testid="customer-summary">{[kindLabel(c.kind), siteCount(c.id) === 1 ? '1 site' : `${siteCount(c.id)} sites`, billingLabel(c.billing_mode), c.stripe_payment_method_id ? 'payment on file' : 'no payment on file'].map((f, i) => <Fragment key={f}>{i ? ' · ' : ''}<span className="whitespace-nowrap">{f}</span></Fragment>)}</span>
                 </Td>
                 <Td label="Kind" className="max-md:hidden"><Badge>{kindLabel(c.kind)}</Badge></Td>
                 <Td label="Sites" className="max-md:hidden">{siteCount(c.id)}</Td>

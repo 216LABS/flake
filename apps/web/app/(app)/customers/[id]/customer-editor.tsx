@@ -13,7 +13,7 @@ const KIND_WORD: Record<string, string> = { commercial: 'Commercial', residentia
  * A customer's details. People open a customer to look them up or call them far more often than to change them, so the
  * card reads first and turns into a form on Edit (UX pass, Nov 23).
  */
-export function CustomerEditor({ customer, canEdit = true }: { customer: { id: string; name: string; kind: string; contact_name: string | null; email: string | null; phone_e164: string | null; billing_mode: string }; canEdit?: boolean }) {
+export function CustomerEditor({ customer, canEdit = true, paymentsReady = false }: { paymentsReady?: boolean; customer: { id: string; name: string; kind: string; contact_name: string | null; email: string | null; phone_e164: string | null; billing_mode: string }; canEdit?: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState({ name: customer.name, kind: customer.kind, contact_name: customer.contact_name ?? '', email: customer.email ?? '', phone_e164: phone(customer.phone_e164), billing_mode: customer.billing_mode });
@@ -65,7 +65,7 @@ export function CustomerEditor({ customer, canEdit = true }: { customer: { id: s
         {text('email', 'Email', 'email')}
         {text('phone_e164', 'Mobile', 'tel')}
         <Segmented label="Kind" name="kind" testId="kind" value={f.kind as 'commercial' | 'residential' | 'hoa'} options={[['commercial', 'Commercial'], ['residential', 'Residential'], ['hoa', 'HOA']] as const} onChange={(kind) => setF({ ...f, kind })} />
-        <div><Label htmlFor="billing">Billing</Label><Select id="billing" value={f.billing_mode} onChange={(e) => setF({ ...f, billing_mode: e.target.value })}><option value="card_on_file">Card on file</option><option value="ach_on_file">Bank (ACH) on file</option><option value="invoice_net30">Net-30 invoice</option><option value="manual">Manual</option></Select></div>
+        <div><Label htmlFor="billing">Billing</Label><Select id="billing" value={f.billing_mode} onChange={(e) => setF({ ...f, billing_mode: e.target.value })}>{paymentsReady || base.billing_mode === 'card_on_file' ? <option value="card_on_file">Card on file</option> : null}{paymentsReady || base.billing_mode === 'ach_on_file' ? <option value="ach_on_file">Bank (ACH) on file</option> : null}<option value="invoice_net30">Net-30 invoice</option><option value="manual">Manual</option></Select></div>
       </div>
       <div className="mt-3 flex items-center gap-2">
         <Button disabled={busy} data-testid="customer-save" onClick={async () => {

@@ -229,19 +229,28 @@ h3 {
     padding: 0.125rem 0;
     overflow-wrap: anywhere;
   }
+  /*
+   * Label in a fixed column on the left, the value beside it from one left edge, in normal flow, so a two- or
+   * three-line value reads as lines, not a ragged right-aligned block (issue 260).
+   */
   .table-stack td[data-label] {
-    display: flex;
-    gap: 0.75rem;
-    justify-content: space-between;
-    text-align: right;
+    position: relative;
+    padding-left: 7.25rem;
+    text-align: left;
+    min-height: 1.5rem;
   }
   .table-stack td[data-label]::before {
     content: attr(data-label);
-    flex-shrink: 0;
+    position: absolute;
+    left: 0;
+    top: 0.25rem;
+    width: 6.5rem;
     text-align: left;
     font-size: 0.75rem;
+    line-height: 1.1rem;
     font-weight: 600;
     color: var(--muted);
+    overflow-wrap: anywhere;
   }
   .table-stack td:empty {
     display: none;
@@ -271,22 +280,29 @@ input::-webkit-date-and-time-value {
 }
 
 /*
- * On a phone the office has a sticky header and a fixed tab bar. Anything the browser scrolls to (a focused field, a
- * jump link, the next button) stops clear of both instead of under them.
+ * On a phone the office has a fixed tab bar (the header scrolls away, issue 268). Anything the browser scrolls to (a
+ * focused field, a jump link, the next button) stops clear of it instead of under it.
  */
 @media (max-width: 767.98px) {
   html:has([data-testid='tab-bar']) {
-    scroll-padding-top: 4.5rem;
+    scroll-padding-top: 1rem;
     scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
 
-/* iOS Safari zooms the page into any field with text under 16px, so on touch screens every field gets 16px. */
+/*
+ * iOS Safari zooms the page into any field with text under 16px, so on touch screens every field gets 16px. And every
+ * field is at least 44px tall there, for a cold or gloved thumb (issue 267).
+ */
 @media (pointer: coarse) {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='button'], [type='submit'], [type='hidden']),
   textarea,
   select {
     font-size: max(16px, 1em);
+  }
+  main input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='button'], [type='submit'], [type='hidden']),
+  main select {
+    min-height: 2.75rem;
   }
 }
 

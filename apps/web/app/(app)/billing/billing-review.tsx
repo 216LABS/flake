@@ -186,13 +186,14 @@ export function BillingReview({ stormId, initial, canExport, showFees, stormActi
       <div className="space-y-3">
         {shown.slice(0, pageSize).map((r) => (
           <Card key={r.id} data-testid="draft" data-status={r.status} data-draft-id={r.id}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold">{r.customer}</div>
-              <div className="flex items-center gap-2">
-                {r.disputed ? <Badge tone="red">Disputed: generate a proof packet</Badge> : null}
-                <Badge tone={TONE[r.status]} data-testid="draft-status">{invoiceStatus(r.status)}</Badge>
-                <span className="font-semibold" data-testid="draft-total">{money(r.subtotal_cents)}</span>
-              </div>
+            {/* Name and total on one line; badges on the next, wrapping, so nothing pushes the total off a phone (issue 266). */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.customer}</div>
+              <span className="shrink-0 font-semibold" data-testid="draft-total">{money(r.subtotal_cents)}</span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <Badge tone={TONE[r.status]} data-testid="draft-status">{invoiceStatus(r.status)}</Badge>
+              {r.disputed ? <Badge tone="red" className="whitespace-normal">Disputed: generate a proof packet</Badge> : null}
             </div>
             {/* An approved bill the office sends itself already says how, on the line below (issue 213). */}
             {r.status_detail && !(r.status === 'approved' && /^(Billed by you|Manual billing|Payments are not connected)/.test(r.status_detail)) ? <p className="mt-1 text-sm text-warn-ink" data-testid="status-detail">{r.status_detail}</p> : null}
@@ -208,7 +209,8 @@ export function BillingReview({ stormId, initial, canExport, showFees, stormActi
               {r.status === 'approved' && sending && (r.billing_mode === 'manual' || !stripeReady) ? <Button size="sm" variant="outline" disabled={busy} data-testid="send-bill" onClick={() => void sendBill(r)}>Send bill</Button> : null}
               {r.status === 'approved' || r.status === 'failed' ? <Button size="sm" variant="outline" disabled={busy} data-testid="mark-paid" onClick={() => void revise(r, 'paid')}>Mark paid</Button> : null}
               {r.status === 'approved' || r.status === 'failed' ? <Button size="sm" variant="ghost" disabled={busy} data-testid="unapprove" onClick={() => void revise(r, 'draft')}>Back to review</Button> : null}
-              {['approved', 'failed'].includes(r.status) ? <Button size="sm" variant="ghost" disabled={busy} data-testid="void" onClick={() => void revise(r, 'void')}>Void</Button> : null}
+              {/* Void (it cancels the bill) sits apart at the row's end, never beside Mark paid (issue 266). */}
+              {['approved', 'failed'].includes(r.status) ? <Button size="sm" variant="ghost" className="ml-auto text-danger" disabled={busy} data-testid="void" onClick={() => void revise(r, 'void')}>Void</Button> : null}
               {r.status === 'void' ? <Button size="sm" variant="ghost" disabled={busy} data-testid="unvoid" onClick={() => void revise(r, 'draft')}>Unvoid</Button> : null}
             </div>
             {r.pay_link ? <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">Pay link sent. <ButtonA size="sm" href={r.pay_link} target="_blank" rel="noopener" data-testid="open-pay-link">Open pay link</ButtonA></p> : null}
@@ -225,15 +227,15 @@ export function BillingReview({ stormId, initial, canExport, showFees, stormActi
                 {[...r.flags].sort((a, b) => TIER_ORDER.indexOf(FLAG_TIER[a.code]) - TIER_ORDER.indexOf(FLAG_TIER[b.code])).map((f) => <FlagRow key={flagKey(f)} flag={f} editable={r.status === 'draft' && !readOnly} busy={busy} onFix={fix} />)}
               </ul>
             ) : null}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-faint">
-              <span>{showFees ? (r.billing_mode === 'manual' ? 'Billed outside Stripe (manual), so no Flake or Stripe fee.' : stripeReady ? `Only owners see this: Flake fee ${money(r.fee_cents)}. Estimated Stripe fee ${money(r.stripe_fee_cents)}. `
-                : `Only owners see this: charged through Stripe, the Flake fee is ${money(r.fee_cents)} and Stripe's about ${money(r.stripe_fee_cents)}. Paid by check, no fee. `) : ''}{r.billing_mode === 'manual' && showFees ? '' : `${billingLabel(r.billing_mode)}.`}</span>
-              {/* A bill in review: its two choices together at the bottom, Approve (or what's blocking it) and Void. */}
+            {/* Fee text on its own line; a draft's Approve full width on a phone and Void well apart from it (issue 266). */}
+            <div className="mt-2 text-xs text-muted">
+              <p>{showFees ? (r.billing_mode === 'manual' ? 'Billed outside Stripe (manual), so no Flake or Stripe fee.' : stripeReady ? `Only owners see this: Flake fee ${money(r.fee_cents)}. Estimated Stripe fee ${money(r.stripe_fee_cents)}. `
+                : `Only owners see this: charged through Stripe, the Flake fee is ${money(r.fee_cents)} and Stripe's about ${money(r.stripe_fee_cents)}. Paid by check, no fee. `) : ''}{r.billing_mode === 'manual' && showFees ? '' : `${billingLabel(r.billing_mode)}.`}</p>
               {r.status === 'draft' ? (
-                <span className="flex items-center gap-2">
-                  {isDraftClean(r.flags) ? <Button size="sm" variant="outline" disabled={busy} data-testid="approve-one" onClick={() => run(() => api('/api/billing/approve', { body: { draftIds: [r.id] } }))}>Approve</Button> : <span className="font-medium text-warn-ink" data-testid="approve-blocked">Fix or waive the flags to approve.</span>}
-                  {!readOnly ? <Button size="sm" variant="ghost" disabled={busy} data-testid="void" onClick={() => void revise(r, 'void')}>Void</Button> : null}
-                </span>
+                <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+                  {isDraftClean(r.flags) ? <Button size="sm" variant="primary" className="max-sm:flex-1" disabled={busy} data-testid="approve-one" onClick={() => run(() => api('/api/billing/approve', { body: { draftIds: [r.id] } }))}>Approve</Button> : <span className="font-medium text-warn-ink" data-testid="approve-blocked">Fix or waive the flags to approve.</span>}
+                  {!readOnly ? <Button size="sm" variant="ghost" className="ml-auto text-danger" disabled={busy} data-testid="void" onClick={() => void revise(r, 'void')}>Void</Button> : null}
+                </div>
               ) : null}
             </div>
           </Card>

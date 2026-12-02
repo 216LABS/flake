@@ -360,6 +360,9 @@ export async function triggerInputs(t: { id: string; timezone: string }, sites: 
   return out;
 }
 
+/** An open alert grows with new lots for this long after it was raised; after that a new alert starts. */
+export const ALERT_GROW_MS = 24 * HOUR;
+
 /** trigger.evaluate: ADDENDUM_WEATHER section 3 for one tenant. Creates alerts only, never a dispatch. */
 export async function evaluateTenant(tenantId: string): Promise<string[]> {
   const db = serviceDb();
@@ -400,9 +403,20 @@ export async function evaluateTenant(tenantId: string): Promise<string[]> {
     const snapshotIds = sites.filter((s) => p.site_ids.includes(s.id)).map((s) => latest.get(siteCell(s))?.id).filter((v): v is string => Boolean(v));
     // More sites reaching a trigger while one is still waiting on someone: that alert grows, and people hear about it.
     // Only its own area's open alert grows; another area gets its own.
-    const open = prior.find((a) => a.status === 'open' && a.kind === p.kind && ((a.detail.area as string | undefined) ?? null) === (p.area ?? null));
+    const sameKind = prior.filter((a) => a.status === 'open' && a.kind === p.kind && ((a.detail.area as string | undefined) ?? null) === (p.area ?? null));
+    // Only an alert raised in the last day grows. An older one that nobody acted on is another storm's: it is set aside
+    // and this one starts fresh, so a depth tap today doesn't land in a 12-day-old alert (STAR, Dec 2).
+    const fresh = (a: (typeof prior)[number]) => Date.now() - Date.parse(a.created_at!) < ALERT_GROW_MS;
+    const stale = sameKind.filter((a) => !fresh(a));
+    if (stale.length) {
+      await db.update(trigger_alert).set({ status: 'dismissed' }).where(and(inArray(trigger_alert.id, stale.map((a) => a.id)), eq(trigger_alert.status, 'open')));
+      for (const a of stale) a.status = 'dismissed';
+    }
+    const open = sameKind.find(fresh);
     if (open) {
-      const merged = { ...p, site_ids: [...new Set([...(open.site_ids ?? []), ...p.site_ids])], sites: [...((open.detail.sites ?? []) as SiteDecision[]), ...p.sites] };
+      // Lots retired since the alert was raised drop out of it and out of its count.
+      const live = new Set(sites.map((s) => s.id));
+      const merged = { ...p, site_ids: [...new Set([...(open.site_ids ?? []), ...p.site_ids])].filter((id) => live.has(id)), sites: [...((open.detail.sites ?? []) as SiteDecision[]), ...p.sites].filter((d) => live.has(d.site_id)) };
       const grown = alertHeadline(merged as typeof p, p.area ?? area, t.timezone);
       // Someone may have dispatched or dismissed it since it was read. Then it stays as they left it.
       const grew = await db.update(trigger_alert).set({ site_ids: merged.site_ids, snapshot_ids: [...new Set([...(open.snapshot_ids ?? []), ...snapshotIds])], detail: { ...open.detail, headline: grown, sites: merged.sites, evaluated_at: now.toISOString(), evaluated_at_local: fmtLocal(now, t.timezone) } })

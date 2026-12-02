@@ -31,6 +31,9 @@ const sameLot = (a: string, b: string) => {
   return Boolean(num(a)) && num(a) === num(b) && sameStreet(a, b);
 };
 
+/** Over this, a lot's area is probably the whole parcel, not the paved part. */
+const BIG_AREA_SQFT = 50_000;
+
 export function Wizard({ layers, rateCard, routes, existing, others = [], knownLots = [], paymentsReady = false, sendingOn = true }: { sendingOn?: boolean; paymentsReady?: boolean; others?: { id: string; name: string }[]; knownLots?: { customer_id: string; customer: string; label: string; address: string }[]; layers: TileLayers; rateCard: RateCard; routes: { id: string; name: string; site_ids: string[] }[]; existing?: { id: string; name: string; kind: string; email: string } }) {
   const router = useRouter();
   const firstStep = existing ? 1 : 0;
@@ -103,6 +106,11 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   }, [dirty]);
   const saved = useRef<{ customerId?: string; siteId?: string; pins: number; routed: boolean }>({ customerId: existing?.id, pins: 0, routed: false });
 
+  // A whole parcel (building, lawn and all) can read as a huge lot and a huge suggested price (STAR, Dec 2: $820 a push).
+  const fromParcel = estimate?.method === 'parcel_ratio' && sqft === estimate.sqft;
+  const bigArea = sqft !== null && sqft > BIG_AREA_SQFT
+    ? `${sqft.toLocaleString()} sq ft is a very big lot${fromParcel ? ', and it comes from the whole parcel, building and grass included' : ''}. Draw just the paved area, or type it, so the suggested price fits.`
+    : null;
   const suggestion = useMemo(() => suggestPrice({ sqft: sqft ?? 0, walks_lf: walkLf }, rateCard), [sqft, walkLf, rateCard]);
   const suggested = pricingType === 'per_event' ? suggestion.per_event_cents : pricingType === 'seasonal' ? suggestion.seasonal_cents : pricingType === 'hourly' ? 12000 : suggestion.per_push_cents;
   useEffect(() => {
@@ -269,7 +277,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             {twin ? <p className="text-sm text-warn-ink sm:col-span-2" data-testid="customer-twin">You already have a customer named {twin.name}. <Link className={proseLink} href={`/customers/new?customer=${twin.id}`}>Add this lot to them</Link>, or keep going to make a second customer.</p> : null}
             <Segmented label="Kind" name="kind" testId="kind" value={c.kind as 'commercial' | 'residential' | 'hoa'} options={[['commercial', 'Commercial'], ['residential', 'Residential'], ['hoa', 'HOA']] as const} onChange={(kind) => setC({ ...c, kind })} />
             <div><Label htmlFor="billing">Billing</Label>
-              <Select id="billing" value={c.billing_mode} onChange={(e) => setC({ ...c, billing_mode: e.target.value })}><option value="card_on_file">Card on file</option><option value="ach_on_file">Bank (ACH) on file</option><option value="invoice_net30">Net-30 invoice</option><option value="manual">Manual</option></Select>
+              <Select id="billing" value={c.billing_mode} onChange={(e) => setC({ ...c, billing_mode: e.target.value })}>{/* Card and bank only once payments exist (STAR, Dec 2). */}{paymentsReady ? <><option value="card_on_file">Card on file</option><option value="ach_on_file">Bank (ACH) on file</option></> : null}<option value="invoice_net30">Net-30 invoice</option><option value="manual">Manual</option></Select>
             </div>
             <div><Label htmlFor="contact">Contact name</Label><Input id="contact" value={c.contact_name} onChange={(e) => setC({ ...c, contact_name: e.target.value })} /></div>
             <div><Label htmlFor="email">Email</Label><Input id="email" type="email" data-testid="c-email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></div>
@@ -319,6 +327,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
                   <div className="sm:col-span-3"><Label htmlFor="label">Site label</Label><Input id="label" value={label} onChange={(e) => setLabel(e.target.value)} /></div>
                   <div className="sm:col-span-3"><Label htmlFor="notes">Notes for the driver</Label><Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
                 </div>
+                {bigArea ? <p className="mt-2 rounded-md bg-warn-tint p-2 text-sm text-warn-ink" data-testid="big-area">{bigArea}</p> : null}
                 {estimate?.attribution.length ? <p className="mt-2 text-xs text-faint">Data: {estimate.attribution.join('; ')}</p> : null}
               </div>
             ) : null}
@@ -336,7 +345,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
                 <ul className="text-sm">{suggestion.tiers.map((t) => <li key={String(t.up_to_in)}>{t.up_to_in ? `Up to ${t.up_to_in}"` : 'Over that'}: {money(t.amount_cents)}</li>)}</ul>
               </div>
             ) : (
-              <div><Label htmlFor="price">{pricingType === 'seasonal' ? 'Season total ($), billed in 5 monthly installments.' : 'Price ($).'} Suggested from your rate card, editable.</Label><Input id="price" data-testid="price" type="number" step="0.01" min="0.01" max="100000" value={price} onChange={(e) => { setPriceTyped(true); setPrice(e.target.value); }} /></div>
+              <div><Label htmlFor="price">{pricingType === 'seasonal' ? 'Season total ($), billed in 5 monthly installments.' : 'Price ($).'} Suggested from your rate card, editable.</Label><Input id="price" data-testid="price" type="number" step="0.01" min="0.01" max="100000" value={price} onChange={(e) => { setPriceTyped(true); setPrice(e.target.value); }} aria-describedby="price-check" /><p id="price-check" className={bigArea && !priceTyped ? 'mt-1 text-xs text-warn-ink' : 'mt-1 text-xs text-muted'} data-testid="price-check">{bigArea && !priceTyped ? `Check this price: it comes from ${sqft!.toLocaleString()} sq ft, which looks too big for the paved area.` : 'Check this price. It comes from your rate card, which starts with placeholder numbers until you set your own in Settings.'}</p></div>
             )}
             <div>
               <Label htmlFor="trigger">Trigger depth (in)</Label>
@@ -358,7 +367,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             {hit ? <MapView layers={layers} base="satellite" center={{ lat: hit.lat, lon: hit.lon }} zoom={18} polygon={polygon} mode="pin" pins={pins.map((p, i) => ({ id: String(i), lat: p.lat, lon: p.lon, label: p.kind }))} onPin={(lat, lon) => setPins((list) => [...list, { kind: pinKind, lat, lon, note: '' }])} /> : null}
             <ul className="mt-2 space-y-1 text-sm">
               {pins.map((p, i) => (
-                <li key={i} className="flex items-center gap-2"><Badge>{p.kind}</Badge><Input aria-label="Pin note" placeholder="Note" value={p.note} onChange={(e) => setPins(pins.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))} /><label className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink')}>{p.file ? 'Photo added' : 'Add photo'}<input type="file" accept="image/*" className="sr-only" data-testid="wizard-pin-photo" onChange={(e) => { const file = e.target.files?.[0]; if (file) setPins((list) => list.map((x, j) => (j === i ? { ...x, file } : x))); }} /></label><Button size="sm" variant="ghost" onClick={() => setPins(pins.filter((_, j) => j !== i))}>Remove</Button></li>
+                <li key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap"><Badge>{p.kind}</Badge><Input aria-label="Pin note" placeholder="Note" className="max-sm:order-last max-sm:basis-full" value={p.note} onChange={(e) => setPins(pins.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)))} /><label className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink')}>{p.file ? 'Photo added' : 'Add photo'}<input type="file" accept="image/*" className="sr-only" data-testid="wizard-pin-photo" onChange={(e) => { const file = e.target.files?.[0]; if (file) setPins((list) => list.map((x, j) => (j === i ? { ...x, file } : x))); }} /></label><Button size="sm" variant="ghost" onClick={() => setPins(pins.filter((_, j) => j !== i))}>Remove</Button></li>
               ))}
             </ul>
           </div>
