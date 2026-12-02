@@ -230,7 +230,7 @@ export function BillingReview({ stormId, initial, canExport, showFees, stormActi
             {/* Fee text on its own line; a draft's Approve full width on a phone and Void well apart from it (issue 266). */}
             <div className="mt-2 text-xs text-muted">
               <p>{showFees ? (r.billing_mode === 'manual' ? 'Billed outside Stripe (manual), so no Flake or Stripe fee.' : stripeReady ? `Only owners see this: Flake fee ${money(r.fee_cents)}. Estimated Stripe fee ${money(r.stripe_fee_cents)}. `
-                : `Only owners see this: charged through Stripe, the Flake fee is ${money(r.fee_cents)} and Stripe's about ${money(r.stripe_fee_cents)}. Paid by check, no fee. `) : ''}{r.billing_mode === 'manual' && showFees ? '' : `${billingLabel(r.billing_mode)}.`}</p>
+                : `Only owners see this: charged through Stripe, the Flake fee is ${money(r.fee_cents)} and Stripe's about ${money(r.stripe_fee_cents)}. Paid by check, no fee. `) : ''}{r.billing_mode === 'manual' && showFees ? '' : !stripeReady && !paymentsAvailable && (r.billing_mode === 'card_on_file' || r.billing_mode === 'ach_on_file') ? 'Billed by you.' : `${billingLabel(r.billing_mode)}.`}</p>
               {r.status === 'draft' ? (
                 <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
                   {isDraftClean(r.flags) ? <Button size="sm" variant="primary" className="max-sm:flex-1" disabled={busy} data-testid="approve-one" onClick={() => run(() => api('/api/billing/approve', { body: { draftIds: [r.id] } }))}>Approve</Button> : <span className="font-medium text-warn-ink" data-testid="approve-blocked">Fix or waive the flags to approve.</span>}

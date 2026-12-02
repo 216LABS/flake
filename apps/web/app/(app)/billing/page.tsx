@@ -26,7 +26,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   const data = await asUser(ctx, async (tx) => {
     const storms = await tx.select({ id: storm.id, name: storm.name, status: storm.status, started_at: storm.started_at }).from(storm).orderBy(desc(storm.started_at));
     // What each storm has waiting, for the list (issue 195).
-    const counts = await tx.select({ storm_id: invoice_draft.storm_id, review: sql<number>`(count(*) filter (where ${invoice_draft.status} = 'draft'))::int`, waiting: sql<number>`coalesce(sum(${invoice_draft.subtotal_cents}) filter (where ${invoice_draft.status} = 'draft'), 0)::int`, bills: sql<number>`(count(*) filter (where ${invoice_draft.status} <> 'void'))::int`, collect: sql<number>`coalesce(sum(${invoice_draft.subtotal_cents}) filter (where ${invoice_draft.status} in ('approved', 'sent', 'failed')), 0)::int` })
+    const counts = await tx.select({ storm_id: invoice_draft.storm_id, review: sql<number>`(count(*) filter (where ${invoice_draft.status} = 'draft'))::int`, waiting: sql<number>`coalesce(sum(${invoice_draft.subtotal_cents}) filter (where ${invoice_draft.status} = 'draft'), 0)::int`, bills: sql<number>`(count(*) filter (where ${invoice_draft.status} <> 'void'))::int`, collect: sql<number>`coalesce(sum(${invoice_draft.subtotal_cents}) filter (where ${invoice_draft.status} in ('approved', 'sent', 'failed')), 0)::int`, collect_n: sql<number>`(count(*) filter (where ${invoice_draft.status} in ('approved', 'sent', 'failed')))::int` })
       .from(invoice_draft).groupBy(invoice_draft.storm_id);
     // An unknown or deleted storm in the link (issue 145): say so, and show another storm instead of "No storms yet".
     const [asked] = stormParam && isUuid(stormParam) ? await tx.select().from(storm).where(eq(storm.id, stormParam)) : [];
@@ -55,7 +55,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
       <BillingExplainer stripeReady={Boolean(ctx.tenant.stripe_account_id && ctx.tenant.stripe_charges_enabled)} sending={Boolean(ctx.tenant.outbound_enabled)} />
       {data.missing ? <p className="mb-4 rounded-md bg-warn-tint p-3 text-sm text-warn-ink" data-testid="storm-not-found">That storm wasn't found. It may have been deleted. Showing the newest storm instead.</p> : null}
       <div className="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
-      <StormList storms={data.storms.map((s) => ({ id: s.id, name: s.name, when: stormWhen(s.started_at, tz, false), status: s.status ?? 'billed', review: data.counts.get(s.id)?.review ?? 0, waiting_cents: data.counts.get(s.id)?.waiting ?? 0, bills: data.counts.get(s.id)?.bills ?? 0, collect_cents: data.counts.get(s.id)?.collect ?? 0 }))} selected={data.selected.id} />
+      <StormList storms={data.storms.map((s) => ({ id: s.id, name: s.name, when: stormWhen(s.started_at, tz, false), status: s.status ?? 'billed', review: data.counts.get(s.id)?.review ?? 0, waiting_cents: data.counts.get(s.id)?.waiting ?? 0, bills: data.counts.get(s.id)?.bills ?? 0, collect_cents: data.counts.get(s.id)?.collect ?? 0, collect_n: data.counts.get(s.id)?.collect_n ?? 0 }))} selected={data.selected.id} />
       <div className="min-w-0">
       {missed.length ? (
         <p className="mb-4 rounded-md bg-warn-tint p-3 text-sm text-warn-ink" data-testid="missed-visits">

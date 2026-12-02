@@ -6,6 +6,7 @@ import { asUser, requirePage } from '@/lib/auth';
 import { ButtonLink, FilterTabs } from '@/components/links';
 import { QuoteLots } from '@/components/quote-lots';
 import { billingLabel, kindLabel } from '@/lib/labels';
+import { available } from '@/lib/providers';
 
 export const metadata = { title: 'Customers' };
 
@@ -20,6 +21,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const showArchived = params.archived === '1';
   const q = (params.q ?? '').trim().toLowerCase();
   const ctx = await requirePage();
+  // With card payments off there's nothing to have on file, so the list doesn't say "no payment on file" (STAR, Dec 2).
+  const payOn = Boolean(ctx.tenant.stripe_charges_enabled) || (await available()).payments;
   const { customers: all, sites, quotes, quoted } = await asUser(ctx, async (tx) => ({
     customers: await tx.select().from(customer).orderBy(desc(customer.created_at)),
     sites: await tx.select().from(site),
@@ -61,7 +64,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
       {q ? <p className="mb-2 text-sm text-muted" data-testid="customer-search-count">{found.length === 1 ? '1 customer matches' : `${found.length} customers match`} &ldquo;{params.q}&rdquo;. <ButtonLink variant="ghost" size="sm" href={showArchived ? '/customers?archived=1' : '/customers'}>Clear search</ButtonLink></p> : null}
       {customers.length ? (
         <Table stack data-testid="customers-table">
-          <thead><tr><Th>Name</Th><Th>Kind</Th><Th>Sites</Th><Th>Billing</Th><Th>Payment on file</Th></tr></thead>
+          <thead><tr><Th>Name</Th><Th>Kind</Th><Th>Sites</Th><Th>Billing</Th>{payOn ? <Th>Payment on file</Th> : null}</tr></thead>
           <tbody>
             {customers.map((c) => (
               <tr key={c.id} className="max-md:relative" data-testid="customer-row">
@@ -72,12 +75,12 @@ export default async function Customers({ searchParams }: { searchParams: Promis
                   {waitingIds.has(c.id) ? <span className="mt-1 block"><Badge tone="amber" data-testid="quote-waiting">Quote waiting</Badge></span> : null}
                   {/* On a phone one line says it all, so a long list stays scannable. */}
                   {/* Each fact stays whole; the line only breaks between them (issue 265). */}
-                  <span className="block text-sm text-muted md:hidden" data-testid="customer-summary">{[kindLabel(c.kind), siteCount(c.id) === 1 ? '1 site' : `${siteCount(c.id)} sites`, billingLabel(c.billing_mode), c.stripe_payment_method_id ? 'payment on file' : 'no payment on file'].map((f, i) => <Fragment key={f}>{i ? ' · ' : ''}<span className="whitespace-nowrap">{f}</span></Fragment>)}</span>
+                  <span className="block text-sm text-muted md:hidden" data-testid="customer-summary">{[kindLabel(c.kind), siteCount(c.id) === 1 ? '1 site' : `${siteCount(c.id)} sites`, payOn ? billingLabel(c.billing_mode) : (c.billing_mode === 'card_on_file' || c.billing_mode === 'ach_on_file' ? 'Billed by you' : billingLabel(c.billing_mode)), ...(payOn ? [c.stripe_payment_method_id ? 'payment on file' : 'no payment on file'] : [])].map((f, i) => <Fragment key={f}>{i ? ' · ' : ''}<span className="whitespace-nowrap">{f}</span></Fragment>)}</span>
                 </Td>
                 <Td label="Kind" className="max-md:hidden"><Badge>{kindLabel(c.kind)}</Badge></Td>
                 <Td label="Sites" className="max-md:hidden">{siteCount(c.id)}</Td>
-                <Td label="Billing" className="max-md:hidden">{billingLabel(c.billing_mode)}</Td>
-                <Td label="Payment on file" className="max-md:hidden">{c.stripe_payment_method_id ? 'Yes' : 'No'}</Td>
+                <Td label="Billing" className="max-md:hidden">{payOn || !['card_on_file', 'ach_on_file'].includes(c.billing_mode) ? billingLabel(c.billing_mode) : 'Billed by you'}</Td>
+                {payOn ? <Td label="Payment on file" className="max-md:hidden">{c.stripe_payment_method_id ? 'Yes' : 'No'}</Td> : null}
               </tr>
             ))}
           </tbody>

@@ -360,8 +360,12 @@ export async function triggerInputs(t: { id: string; timezone: string }, sites: 
   return out;
 }
 
-/** An open alert grows with new lots for this long after it was raised; after that a new alert starts. */
+/**
+ * An open alert grows with new lots for this long after it was raised or last grew (wall clock), so a storm that keeps
+ * going keeps one alert, and one left alone for days isn't reused; after that a new alert starts.
+ */
 export const ALERT_GROW_MS = 24 * HOUR;
+const lastGrown = (a: { created_at: string | null; detail: Record<string, unknown> }) => Math.max(Date.parse(a.created_at!), typeof a.detail.grown_at === 'string' ? Date.parse(a.detail.grown_at) : 0);
 
 /** trigger.evaluate: ADDENDUM_WEATHER section 3 for one tenant. Creates alerts only, never a dispatch. */
 export async function evaluateTenant(tenantId: string): Promise<string[]> {
@@ -393,7 +397,10 @@ export async function evaluateTenant(tenantId: string): Promise<string[]> {
   const prior = await db.select().from(trigger_alert).where(eq(trigger_alert.tenant_id, tenantId));
   const priorSends = prior.flatMap((a) => ((a.detail.sites ?? []) as SiteDecision[]).map((d) => ({ kind: a.kind!, site_id: d.site_id, event_key: d.event_key })));
   // Debounce on the evaluation clock so the demo's fake clock behaves like real time.
-  const recent = prior.map((a) => ({ kind: a.kind!, created_at: a.detail.evaluated_at ? Date.parse(a.detail.evaluated_at) : Date.parse(a.created_at!), area: (a.detail.area as string | undefined) }));
+  // An alert past its grow window, or one already replaced, doesn't hold back a new one (STAR, Dec 2: a depth tap
+  // waited 30 minutes behind a 12-day-old alert).
+  const live = (a: (typeof prior)[number]) => !a.detail.replaced_by && Date.now() - lastGrown(a) < ALERT_GROW_MS;
+  const recent = prior.filter(live).map((a) => ({ kind: a.kind!, created_at: a.detail.evaluated_at ? Date.parse(a.detail.evaluated_at) : Date.parse(a.created_at!), area: (a.detail.area as string | undefined) }));
   // One alert per service area (issue 198): Lakewood and Akron can get different snow.
   const areaOf = await areasFor(tenantId, sites);
   const proposals = groupDecisions(decisions, priorSends, recent, nowMs, (id) => areaOf.get(id) ?? 'Your area');
@@ -406,12 +413,8 @@ export async function evaluateTenant(tenantId: string): Promise<string[]> {
     const sameKind = prior.filter((a) => a.status === 'open' && a.kind === p.kind && ((a.detail.area as string | undefined) ?? null) === (p.area ?? null));
     // Only an alert raised in the last day grows. An older one that nobody acted on is another storm's: it is set aside
     // and this one starts fresh, so a depth tap today doesn't land in a 12-day-old alert (STAR, Dec 2).
-    const fresh = (a: (typeof prior)[number]) => Date.now() - Date.parse(a.created_at!) < ALERT_GROW_MS;
+    const fresh = (a: (typeof prior)[number]) => Date.now() - lastGrown(a) < ALERT_GROW_MS;
     const stale = sameKind.filter((a) => !fresh(a));
-    if (stale.length) {
-      await db.update(trigger_alert).set({ status: 'dismissed' }).where(and(inArray(trigger_alert.id, stale.map((a) => a.id)), eq(trigger_alert.status, 'open')));
-      for (const a of stale) a.status = 'dismissed';
-    }
     const open = sameKind.find(fresh);
     if (open) {
       // Lots retired since the alert was raised drop out of it and out of its count.
@@ -419,7 +422,7 @@ export async function evaluateTenant(tenantId: string): Promise<string[]> {
       const merged = { ...p, site_ids: [...new Set([...(open.site_ids ?? []), ...p.site_ids])].filter((id) => live.has(id)), sites: [...((open.detail.sites ?? []) as SiteDecision[]), ...p.sites].filter((d) => live.has(d.site_id)) };
       const grown = alertHeadline(merged as typeof p, p.area ?? area, t.timezone);
       // Someone may have dispatched or dismissed it since it was read. Then it stays as they left it.
-      const grew = await db.update(trigger_alert).set({ site_ids: merged.site_ids, snapshot_ids: [...new Set([...(open.snapshot_ids ?? []), ...snapshotIds])], detail: { ...open.detail, headline: grown, sites: merged.sites, evaluated_at: now.toISOString(), evaluated_at_local: fmtLocal(now, t.timezone) } })
+      const grew = await db.update(trigger_alert).set({ site_ids: merged.site_ids, snapshot_ids: [...new Set([...(open.snapshot_ids ?? []), ...snapshotIds])], detail: { ...open.detail, headline: grown, sites: merged.sites, evaluated_at: now.toISOString(), evaluated_at_local: fmtLocal(now, t.timezone), grown_at: new Date().toISOString() } })
         .where(and(eq(trigger_alert.id, open.id), eq(trigger_alert.status, 'open'))).returning({ id: trigger_alert.id });
       if (!grew.length) continue;
       created.push(open.id);
@@ -435,6 +438,11 @@ export async function evaluateTenant(tenantId: string): Promise<string[]> {
       detail: { headline, sites: p.sites, ...(p.area ? { area: p.area } : {}), evaluated_at: now.toISOString(), evaluated_at_local: fmtLocal(now, t.timezone) },
     }).returning();
     created.push(row!.id);
+    // Set aside, not dismissed by a person: the alert page says it was replaced and links the new one.
+    for (const a of stale) {
+      await db.update(trigger_alert).set({ status: 'dismissed', detail: { ...a.detail, replaced_by: row!.id } }).where(and(eq(trigger_alert.id, a.id), eq(trigger_alert.status, 'open')));
+      a.status = 'dismissed';
+    }
     await notifyOwners(t, row!.id, headline);
   }
   return created;

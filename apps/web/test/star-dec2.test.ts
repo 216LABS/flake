@@ -21,12 +21,12 @@ describe('open alerts: only a fresh one grows, retired lots drop out', () => {
   let lots: string[];
 
   /** Take one lot back out of the alert and push its last look past the debounce, so the next evaluation re-adds it. */
-  async function forget(siteId: string, createdAt?: string) {
+  async function forget(siteId: string, createdAt?: string, evaluatedAt = '2025-12-12T10:00:00Z', grownAt?: string) {
     const [a] = await db().select().from(trigger_alert).where(eq(trigger_alert.id, alertId));
     const sites = ((a!.detail.sites ?? []) as SiteDecision[]).filter((d) => d.site_id !== siteId);
     await db().update(trigger_alert).set({
       site_ids: a!.site_ids.filter((id) => id !== siteId),
-      detail: { ...a!.detail, sites, evaluated_at: '2025-12-12T10:00:00Z' },
+      detail: { ...a!.detail, sites, evaluated_at: evaluatedAt, ...(grownAt ? { grown_at: grownAt } : {}) },
       ...(createdAt ? { created_at: createdAt } : {}),
     }).where(eq(trigger_alert.id, alertId));
   }
@@ -65,13 +65,25 @@ describe('open alerts: only a fresh one grows, retired lots drop out', () => {
     expect(a.detail.headline).toContain(`${n} site${n === 1 ? '' : 's'} at trigger`);
   });
 
-  it('an alert raised 12 days ago is set aside and the new lot starts a fresh alert', async () => {
+  it('an alert raised 3 days ago that grew an hour ago is still growing: one storm, one alert', async () => {
+    const joining = lots[0]!;
+    await forget(joining, new Date(Date.now() - 3 * DAY).toISOString(), '2025-12-12T10:00:00Z', new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    await evaluateTenant(w.tenantId);
+    const rows = await forecastAlerts(w.tenantId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.site_ids).toContain(joining);
+  });
+
+  it('an alert raised 12 days ago is replaced at once, not held back 30 minutes behind it', async () => {
     const joining = lots[2]!;
-    await forget(joining, new Date(Date.now() - 12 * DAY).toISOString());
+    // Its last look was 5 minutes ago on the weather clock, inside the old 30-minute hold.
+    await forget(joining, new Date(Date.now() - 12 * DAY).toISOString(), '2025-12-12T19:55:00Z', new Date(Date.now() - 12 * DAY).toISOString());
     await evaluateTenant(w.tenantId);
     const rows = await forecastAlerts(w.tenantId);
     const old = rows.find((r) => r.id === alertId)!;
     expect(old.status).toBe('dismissed');
+    const fresh0 = rows.find((r) => r.status === 'open')!;
+    expect(old.detail.replaced_by, 'marked replaced, not dismissed by a person').toBe(fresh0.id);
     expect(old.site_ids).not.toContain(joining);
     const fresh = rows.filter((r) => r.status === 'open');
     expect(fresh).toHaveLength(1);

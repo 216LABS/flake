@@ -2,6 +2,8 @@ import { asc, crew_member, eq, inArray, isNull, route, route_stop, site, trigger
 import { fmtLocal } from '@flake/core/time';
 import { Badge, Card, PageHeader } from '@flake/ui';
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { proseLink } from '@/components/links';
 import { asUser, requirePage } from '@/lib/auth';
 import { isUuid } from '@/lib/http';
 import { AlertActions } from './alert-actions';
@@ -27,7 +29,8 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
   const siteDetail = (a.detail.sites ?? []) as { site_id: string; value_in: number | null; label?: string }[];
   return (
     <>
-      <PageHeader title={a.detail.headline} subtitle={`${a.kind === 'nws_alert' ? 'National Weather Service alert' : a.kind === 'salt_run' || a.kind === 'refreeze' ? 'Salt run for salt lots' : 'Plow trigger alert'}, ${fmtLocal(a.created_at!, ctx.tenant.timezone)}`} actions={<Badge tone={a.status === 'open' ? 'amber' : 'gray'}>{a.status}</Badge>} />
+      <PageHeader title={a.detail.headline} subtitle={`${a.kind === 'nws_alert' ? 'National Weather Service alert' : a.kind === 'salt_run' || a.kind === 'refreeze' ? 'Salt run for salt lots' : 'Plow trigger alert'}, ${fmtLocal(a.created_at!, ctx.tenant.timezone)}`} actions={<Badge tone={a.status === 'open' ? 'amber' : 'gray'}>{a.detail.replaced_by ? 'replaced' : a.status}</Badge>} />
+      {typeof a.detail.replaced_by === 'string' ? <p className="mb-4 rounded-md bg-tint p-3 text-sm" data-testid="alert-replaced">Nobody acted on this alert for a day, so Flake set it aside when more lots reached trigger. <Link className={proseLink} href={`/alerts/${a.detail.replaced_by}`}>Open the newer alert</Link>.</p> : null}
       {/* Issue 198: say how it works, in one line. */}
       <p className="mb-4 text-sm text-muted">Flake checks each lot&apos;s own forecast every 15 to 60 minutes and alerts by service area. Nothing goes to drivers until you press Start storm.</p>
       <AlertActions alertId={a.id} status={a.status!} routeIds={grouped.map((g) => g.route.id)} siteIds={a.site_ids} name={`${a.detail.area ? `${a.detail.area} storm` : 'Storm'} ${fmtLocal(new Date(), ctx.tenant.timezone, { month: 'short', day: 'numeric' })}`} />

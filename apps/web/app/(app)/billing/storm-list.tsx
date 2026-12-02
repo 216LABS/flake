@@ -2,7 +2,7 @@ import { cn } from '@flake/ui';
 import Link from 'next/link';
 import { money } from '@/lib/client';
 
-export interface StormSummary { id: string; name: string; when: string; status: string; review: number; waiting_cents: number; bills: number; collect_cents?: number }
+export interface StormSummary { id: string; name: string; when: string; status: string; review: number; waiting_cents: number; bills: number; collect_cents?: number; collect_n?: number }
 
 const STATUS_WORD: Record<string, string> = { active: 'Live', closed: 'Ready to bill', billed: 'Billed' };
 
@@ -20,7 +20,7 @@ export function StormList({ storms, selected }: { storms: StormSummary[]; select
         <span className="block font-semibold text-ink">{s.name}</span>
         <span className="block text-sm text-muted">{s.when} · {STATUS_WORD[s.status] ?? s.status}</span>
         <span className={cn('mt-1 block text-sm font-medium', s.review ? 'text-warn-ink' : 'text-muted')} data-testid="storm-row-summary">
-          {s.review ? `${s.review} ${s.review === 1 ? 'bill' : 'bills'}, ${money(s.waiting_cents)} waiting` : s.bills ? (s.collect_cents ? `${s.bills} approved, ${money(s.collect_cents)} to collect` : `${s.bills} ${s.bills === 1 ? 'bill' : 'bills'}, all paid`) : s.status === 'active' ? 'Running now' : 'No bills yet'}
+          {s.review ? `${s.review} ${s.review === 1 ? 'bill' : 'bills'}, ${money(s.waiting_cents)} waiting` : s.bills ? (s.collect_n ? `${s.collect_n} unpaid, ${money(s.collect_cents ?? 0)} to collect` : `${s.bills} ${s.bills === 1 ? 'bill' : 'bills'}, all paid`) : s.status === 'active' ? 'Running now' : 'No bills yet'}
         </span>
       </Link>
     </li>
