@@ -262,7 +262,9 @@ describe('issue 249: storms left running with nothing done', () => {
   it('a late lot alerts only when the driver has the route: opened, shared by hand, or a text that went', async () => {
     const w = await makeWorld();
     const out = await createStorm(ctxOf(w), { name: 'Late', routeIds: [w.routeId], crewAssignments: {} });
-    // Site 2 opens by 6:00 AM; the storm started yesterday, so it is late now.
+    // Every lot opens by midnight and the storm started yesterday, so they are late whatever the hour. (Site 2's seeded
+    // 6:00 AM made this fail whenever the suite ran between midnight and 6 AM Eastern.)
+    await serviceDb().execute(sql`update site set service_window = '{"open_by":"00:00"}'::jsonb where tenant_id = ${w.tenantId}`);
     await ageStorm(out.storm.id, 26);
     await publishStorm(ctxOf(w), out.storm.id); // Texting isn't set up: nothing is sent.
     await drain();

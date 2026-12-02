@@ -84,3 +84,20 @@ describe('addresses', () => {
     expect(tidyAddress('9 Elm St Lakewood OH 44107', '9 ELM ST, LAKEWOOD, OH, 44107')).toBe('9 Elm St, Lakewood, OH 44107');
   });
 });
+
+describe('addressMismatch (Dec 2: a wrong house number geocoded across town)', () => {
+  it('passes a match that has the typed street and city, however it is spelled', async () => {
+    const { addressMismatch } = await import('../src/address');
+    expect(addressMismatch('20455 Lorain Rd Fairview Park OH', '20455 LORAIN RD, FAIRVIEW PARK, OH, 44126')).toEqual([]);
+    expect(addressMismatch('14701 Detroit Avenue, Lakewood, Ohio 44107', '14701 Detroit Ave, Lakewood, OH 44107')).toEqual([]);
+    expect(addressMismatch('100 N Main St, Mt Vernon, OH', '100 NORTH MAIN STREET, MOUNT VERNON, OH')).toEqual([]);
+    expect(addressMismatch('2200 Lee Rd, Cleveland Hts, OH', '2200 LEE ROAD, CLEVELAND HEIGHTS, OH 44118')).toEqual([]);
+    expect(addressMismatch('14701 Detroit Ave, Lakewood', '14701 DETROIT AVENUE, LAKEWOOD, OH')).toEqual([]);
+  });
+
+  it('names the words a wrong match is missing', async () => {
+    const { addressMismatch } = await import('../src/address');
+    expect(addressMismatch('5000 Clifton Blvd, Cleveland, OH', '5000 Mayfield Rd, Lyndhurst, OH 44124')).toEqual(['clifton', 'cleveland']);
+    expect(addressMismatch('1490 Wagar Rd, Rocky River, OH', '1490 Wagar Rd, Westlake, OH 44145')).toEqual(['rocky', 'river']);
+  });
+});

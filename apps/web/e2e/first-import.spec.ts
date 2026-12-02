@@ -102,3 +102,15 @@ test('with sending off, the wizard last step says so and offers one button that 
   await expect(page.getByTestId('q-url-note')).toContainText('isn’t sending for your company yet');
 
 });
+
+test('an import row the map put somewhere else is saved but flagged, with a link to the lot', async ({ page }) => {
+  await newOwner(page);
+  await page.goto('/customers/import');
+  await page.getByTestId('csv-text').fill(['name,address,label,kind', 'Bad Number Plaza,5000 Clifton Blvd Cleveland OH #elsewhere,Front,commercial', 'Good Plaza,20455 Lorain Rd Fairview Park OH,Front,commercial'].join('\n'));
+  await page.getByTestId('csv-import').click();
+  await expect(page.getByTestId('import-results')).toContainText('2 lots added');
+  await expect(page.getByTestId('import-check')).toHaveCount(1);
+  await expect(page.getByTestId('import-check')).toContainText('Lyndhurst');
+  await expect(page.getByTestId('import-check')).toContainText('clifton cleveland');
+  await expect(page.getByTestId('import-check').getByRole('link', { name: 'Open the lot' })).toHaveAttribute('href', /\/sites\//);
+});

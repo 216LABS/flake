@@ -1,7 +1,7 @@
 import type { crewImportRow, customerImportRow } from '@flake/contracts';
 import { and, crew_member, customer, eq, isNull, site, sql, tenant, withUser } from '@flake/db';
 import type { z } from 'zod';
-import { tidyAddress } from '@flake/core/address';
+import { addressMismatch, tidyAddress } from '@flake/core/address';
 import { geocodeAddress } from './geocode';
 import { checkCrewRow, checkImportRow, crewKey } from './csv';
 import { HttpError } from './http';
@@ -10,7 +10,7 @@ import type { Ctx } from './storms';
 
 type Row = z.infer<typeof customerImportRow>;
 export { importBilling, importKind } from './csv';
-export type ImportResult = { row: number; ok: true; customer: string; site: string; site_id: string; added_to_existing: boolean } | { row: number; ok: false; error: string };
+export type ImportResult = { row: number; ok: true; customer: string; site: string; site_id: string; added_to_existing: boolean; check?: string } | { row: number; ok: false; error: string };
 
 /**
  * Adds each row as a customer and a lot, one at a time, so one bad row doesn't stop the rest. A row whose name matches
@@ -39,7 +39,9 @@ export async function importCustomers(ctx: Ctx, rows: Row[]): Promise<ImportResu
         const [lot] = await tx.insert(site).values({ tenant_id: ctx.tenantId, customer_id: customerId, label, address, lat: place.lat, lon: place.lon, branch_id: ctx.branchIds?.[0] ?? null }).returning({ id: site.id });
         return { customerId, siteId: lot!.id, name: existing?.name ?? parsed.data.name, existing: Boolean(existing) };
       });
-      out.push({ row: i, ok: true, customer: saved.name, site: label, site_id: saved.siteId, added_to_existing: saved.existing });
+      // Saved either way, but a match missing the typed street or city is probably the wrong place: say where it went.
+      const missing = addressMismatch(r.address, place.label);
+      out.push({ row: i, ok: true, customer: saved.name, site: label, site_id: saved.siteId, added_to_existing: saved.existing, ...(missing.length ? { check: `The map put this at ${place.label}, which doesn't have "${missing.join(' ')}". Check the pin before quoting.` } : {}) });
     } catch (e) {
       out.push({ row: i, ok: false, error: e instanceof HttpError ? e.message : 'This row could not be saved. Try it again.' });
     }

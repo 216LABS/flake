@@ -125,3 +125,21 @@ export function tidyAddress(typed: string, found: string): string {
   const street = t && !streetFits(t, f.street) ? t : titleCase(f.street);
   return [street, titleCase(f.city), [f.state, f.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 }
+
+const STATE_WORDS = new Set(['alabama', 'alaska', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut', 'delaware', 'florida', 'georgia', 'hawaii', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky', 'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'minnesota', 'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'hampshire', 'jersey', 'mexico', 'york', 'carolina', 'dakota', 'ohio', 'oklahoma', 'oregon', 'pennsylvania', 'rhode', 'island', 'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington', 'west', 'wisconsin', 'wyoming', 'new', 'north', 'south', 'usa']);
+const FILLER = new Set(['street', 'avenue', 'road', 'boulevard', 'blvd', 'drive', 'lane', 'court', 'place', 'parkway', 'pkwy', 'highway', 'hwy', 'way', 'circle', 'cir', 'terrace', 'ter', 'trail', 'trl', 'east', 'west', 'north', 'south', 'suite', 'ste', 'unit', 'apt']);
+/** Spelled-out and short forms the geocoder may use instead of what was typed. */
+const SAME: Record<string, string[]> = { ave: ['avenue'], avenue: ['ave'], rd: ['road'], road: ['rd'], st: ['street', 'saint'], street: ['st'], dr: ['drive'], drive: ['dr'], mt: ['mount'], mount: ['mt'], ft: ['fort'], fort: ['ft'], hts: ['heights'], heights: ['hts'], twp: ['township'], township: ['twp'] };
+
+/**
+ * Words of the typed address the geocoder's match doesn't have (Dec 2: a made-up house number on Clifton Blvd,
+ * Cleveland, was put on the east side, with no warning). House numbers, ZIPs, state names, street types and directions
+ * are ignored, since geocoders spell those their own way; what's left is the street's and the city's names. Empty
+ * means the match looks like what was typed.
+ */
+export function addressMismatch(typed: string, found: string): string[] {
+  const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const have = new Set(words(found));
+  return words(typed).filter((w) => w.length > 2 && !/\d/.test(w) && !STATE_WORDS.has(w) && !FILLER.has(w))
+    .filter((w) => !have.has(w) && !(SAME[w] ?? []).some((x) => have.has(x)));
+}

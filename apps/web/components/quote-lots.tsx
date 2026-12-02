@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/client';
 import type { Share } from '@/lib/share';
+import { proseLink } from './links';
 import { CopyLink, TextIt } from './text-it';
 
 interface Out { season: string; quoted: number; skipped: number; min_price_cents: number; unsized: { site_id: string; customer: string; label: string }[]; customers: { customer_id: string; name: string; url: string; share: Share; lots: number }[] }
@@ -27,7 +28,7 @@ export function QuoteLots({ siteIds, testId = 'quote-lots' }: { siteIds: string[
           <div className="mt-2 rounded-md bg-warn-tint p-2 text-sm text-warn-ink" role="alert" data-testid={`${testId}-unsized`}>
             <p className="font-semibold">{out.unsized.length === 1 ? '1 lot' : `${out.unsized.length} lots`} couldn&apos;t be measured, so {out.unsized.length === 1 ? 'it got' : 'they got'} your minimum price (${(out.min_price_cents / 100).toFixed(0)} a push). Check {out.unsized.length === 1 ? 'it' : 'them'} before sending:</p>
             <ul className="mt-1 list-disc pl-5">
-              {out.unsized.map((u) => <li key={u.site_id}><a className="underline" href={`/sites/${u.site_id}`}>{u.customer}: {u.label}</a></li>)}
+              {out.unsized.map((u) => <li key={u.site_id}><a className={proseLink} href={`/sites/${u.site_id}`}>{u.customer}: {u.label}</a></li>)}
             </ul>
           </div>
         ) : null}

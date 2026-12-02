@@ -17,6 +17,8 @@ export class MockGeocoder implements Geocoder {
     // An address ending "#nomatch" isn't on the map, so the "pick the closest" path can be tested. Suggestions for the
     // same text still come back, the way a real geocoder finds the street but not the number.
     if (q.trim().toLowerCase().endsWith('#nomatch')) return [];
+    // "#elsewhere" matches somewhere else entirely, the way a made-up house number can (the import's pin check).
+    if (q.trim().toLowerCase().endsWith('#elsewhere')) return [{ label: '5000 Mayfield Rd, Lyndhurst, OH 44124 (mock geocode)', lat: 41.52, lon: -81.49 }];
     const h = hashText(q.trim().toLowerCase());
     return [{ label: `${q.trim()} (mock geocode)`, lat: 41.47 + ((h % 400) / 400) * 0.03, lon: -81.84 + (((h >> 9) % 400) / 400) * 0.06 }];
   }
