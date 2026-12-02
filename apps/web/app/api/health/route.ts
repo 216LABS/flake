@@ -1,5 +1,6 @@
 import { serviceDb, sql } from '@flake/db';
 import { NextResponse } from 'next/server';
+import { cronStatus } from '@/lib/cron-status';
 import { isProd } from '@/lib/env';
 import { clientIp, rateLimit } from '@/lib/http';
 import { getSetting } from '@/lib/providers';
@@ -40,8 +41,16 @@ export async function GET(req: Request) {
   const workerOk = !isProd() || (worker !== null && worker <= WORKER_LATE_MIN);
   const queueOk = oldest === null || oldest <= QUEUE_LATE_MIN;
   const ok = db && workerOk && queueOk;
+  // Each scheduled route (issue 256). Route names and minutes only. A stale or failing route doesn't make this a 503:
+  // the app is up, and a 503 would post an outage on the public status page. The uptime workflow files it on its own.
+  const scheduled = db ? await cronStatus().catch(() => []) : [];
+  const scheduledOk = !isProd() || scheduled.every((s) => s.state === 'ok');
   return NextResponse.json(
-    { ok, database: db ? 'up' : 'down', worker_last_run_min: worker, oldest_waiting_job_min: oldest, checked_at: new Date().toISOString() },
+    {
+      ok, database: db ? 'up' : 'down', worker_last_run_min: worker, oldest_waiting_job_min: oldest,
+      scheduled_ok: scheduledOk, scheduled: scheduled.map((s) => ({ route: s.route, state: s.state, last_ok_min: s.last_ok_min })),
+      checked_at: new Date().toISOString(),
+    },
     { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
   );
 }

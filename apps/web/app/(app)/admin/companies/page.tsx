@@ -3,6 +3,7 @@ import { fmtLocal } from '@flake/core/time';
 import Link from 'next/link';
 import { requireAdminPage } from '@/lib/auth';
 import { companyBadges, isTestCompany, listCompanies, isCompaniesAdmin } from '@/lib/admin-companies';
+import { cronStatus } from '@/lib/cron-status';
 import { ButtonLink, entityLink, FilterTabs } from '@/components/links';
 import { CompanyPicker } from './company-picker';
 
@@ -19,7 +20,7 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
   const all = sp.all === '1';
   // Search by company name (issue 250), across QA and demo companies too when they're shown.
   const q = (sp.q ?? '').trim().slice(0, 100);
-  const rows = await listCompanies();
+  const [rows, scheduled] = await Promise.all([listCompanies(), cronStatus().catch(() => [])]);
   const shown = (all ? rows : rows.filter((r) => !isTestCompany(r.name))).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
   const keep = (more: string) => [more, q ? `q=${encodeURIComponent(q)}` : ''].filter(Boolean).join('&');
   const tz = timezone;
@@ -27,6 +28,20 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader title="Companies" subtitle="Every company on Flake, newest first. Read-only: open one for its messages, jobs and storms." actions={<ButtonLink size="sm" href="/admin/sending">Sending switch</ButtonLink>} />
+      {/* Issue 256: every scheduled route at a glance, with the error when one is failing. */}
+      <section className="mb-3 rounded-md border border-line bg-surface p-3 text-sm" data-testid="scheduled-jobs" aria-label="Scheduled jobs">
+        <h2 className="font-semibold text-ink">Scheduled jobs</h2>
+        <ul className="mt-1 grid gap-1 sm:grid-cols-2">
+          {scheduled.map((s) => (
+            <li key={s.route} data-testid="scheduled-job" data-route={s.route} data-state={s.state} className="min-w-0">
+              <Badge tone={s.state === 'ok' ? 'green' : s.state === 'failing' ? 'red' : 'amber'}>{s.state === 'ok' ? 'OK' : s.state === 'failing' ? 'Failing' : 'Late'}</Badge>{' '}
+              <span className="text-ink">{s.name}</span>{' '}
+              <span className="text-muted">every {s.every_min < 60 ? `${s.every_min} min` : `${s.every_min / 60} h`}, last worked {s.last_ok_min === null ? 'not yet seen' : s.last_ok_min < 1 ? 'just now' : s.last_ok_min < 120 ? `${s.last_ok_min} min ago` : `${Math.round(s.last_ok_min / 60)} h ago`}</span>
+              {s.error ? <span className="block wrap-anywhere text-xs text-danger-ink">{s.error}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
       <CompanyPicker companies={[...rows].sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ id: r.id, name: r.name }))} />
       <FilterTabs label="Which companies" className="mb-3" items={[
         { href: `/admin/companies${keep('') ? `?${keep('')}` : ''}`, label: `Real (${rows.filter((r) => !isTestCompany(r.name)).length})`, active: !all, testId: 'companies-real' },

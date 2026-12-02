@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { emailConfigured } from './env';
 import { notFound } from 'next/navigation';
 import { isOutboundAdmin } from './outbound';
+import { isQaCompany } from './test-companies';
 import { priceText } from './scope';
 
 /**
@@ -43,7 +44,7 @@ export interface CompanyRow {
 export type Badge = { key: 'no_alerts' | 'no_trigger' | 'stale_storm' | 'no_forecast'; text: string; tone: 'red' | 'amber' };
 
 /** QA and demo companies, hidden unless asked for. */
-export const isTestCompany = (name: string) => /^(QA |Test Co)/.test(name) || /\(Demo\)/.test(name);
+export const isTestCompany = (name: string) => isQaCompany(name) || /\(Demo\)/.test(name);
 
 /** One query for every company: each count is its own subselect on indexed tenant_id columns. */
 export async function listCompanies(): Promise<CompanyRow[]> {

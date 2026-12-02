@@ -14,6 +14,10 @@ afterAll(() => closeDb());
 describe('Blend of models, HRRR and radar', () => {
   let w: World;
   beforeAll(async () => {
+    // Model runs another file stored (covering other lots) would read as "already stored" here, so start without them.
+    await serviceDb().execute(sql`alter table weather_snapshot disable trigger weather_snapshot_append_only`);
+    await serviceDb().execute(sql`delete from weather_snapshot where request_url like 'mock://%' and source in ('nbm', 'nowcast', 'mrms')`);
+    await serviceDb().execute(sql`alter table weather_snapshot enable trigger weather_snapshot_append_only`);
     w = await makeWorld();
     await setSetting('dev.weather_fixture', 'lakewood-lake-effect-2025-12');
     await setSetting('dev.clock', '2025-12-12T20:00:00Z');

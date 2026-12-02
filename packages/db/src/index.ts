@@ -21,7 +21,16 @@ export function serviceDb(): Db {
   if (!globalForDb.__flakeDb) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL is not set');
-    globalForDb.__flakeSql = postgres(url, { prepare: false, max: Number(process.env.DB_POOL_MAX ?? 10), onnotice: () => {} });
+    // Issue 255: a connection that can't be made in 10 s fails instead of waiting; idle connections close after 20 s and
+    // every connection is replaced after 30 min, so one wedged behind the pooler doesn't live for the whole instance.
+    globalForDb.__flakeSql = postgres(url, {
+      prepare: false,
+      max: Number(process.env.DB_POOL_MAX ?? 10),
+      connect_timeout: 10,
+      idle_timeout: 20,
+      max_lifetime: 30 * 60,
+      onnotice: () => {},
+    });
     globalForDb.__flakeDb = drizzle(globalForDb.__flakeSql, { schema });
   }
   return globalForDb.__flakeDb;
@@ -34,13 +43,23 @@ export async function closeDb(): Promise<void> {
 }
 
 /**
+ * How long one office query may run, and how long its transaction may sit idle, before Postgres cancels it (issue 255).
+ * Set per transaction, so it works through Supabase's transaction pooler, which drops connection-level settings.
+ * `DB_STATEMENT_TIMEOUT_MS` overrides it (tests use a short one).
+ */
+export const statementTimeoutMs = () => Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 15_000);
+
+/**
  * Runs `fn` in a transaction as the signed-in Supabase user, with RLS enforced by Postgres.
  * This is the only path office requests use to read and write tenant data.
  */
 export async function withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return serviceDb().transaction(async (tx) => {
     const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-    await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true), set_config('role', 'authenticated', true)`);
+    const limit = `${statementTimeoutMs()}ms`;
+    const idle = `${statementTimeoutMs() * 2}ms`;
+    await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true), set_config('role', 'authenticated', true),
+      set_config('statement_timeout', ${limit}, true), set_config('idle_in_transaction_session_timeout', ${idle}, true)`);
     return fn(tx);
   });
 }

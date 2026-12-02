@@ -41,3 +41,22 @@ jobs:
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Claude: uptime check: /api/health is answering 200 again as of $(date -u +'%Y-%m-%d %H:%M UTC')."
             gh issue close "$open" --repo "$GITHUB_REPOSITORY"
           fi
+      # Issue 256: a scheduled route that is failing or late gets its own "cron" issue. Not "outage": the app is up, and
+      # outage issues are what the public status page shows as downtime.
+      - name: Open or close the scheduled-job issue
+        if: always() && steps.health.outputs.code == '200'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sched_ok=$(jq -r '.scheduled_ok // true' body.json 2>/dev/null || echo true)
+          bad=$(jq -r '[.scheduled[]? | select(.state != "ok") | "\(.route) is \(.state) (last worked \(.last_ok_min // "never") min ago)"] | join("; ")' body.json 2>/dev/null || true)
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label cron --state open --json number --jq '.[0].number // empty')
+          if [ "$sched_ok" = "false" ]; then
+            if [ -z "$open" ]; then
+              gh label create cron --repo "$GITHUB_REPOSITORY" --color D93F0B --description "A scheduled job is failing or late" 2>/dev/null || true
+              gh issue create --repo "$GITHUB_REPOSITORY" --label cron --title "Flake scheduled job is failing or late" --body "Claude: uptime check at $(date -u +'%Y-%m-%d %H:%M UTC'): $bad. The admin Companies page shows the error text. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Claude: uptime check: every scheduled job is on time again as of $(date -u +'%Y-%m-%d %H:%M UTC')."
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY"
+          fi

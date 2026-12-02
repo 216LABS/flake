@@ -1,5 +1,6 @@
 import { after } from 'next/server';
 import { runJobs } from '@/lib/handlers';
+import { cronRun } from '@/lib/cron-status';
 import { requireCron, route } from '@/lib/http';
 import { log } from '@/lib/log';
 import { getSetting, setSetting } from '@/lib/providers';
@@ -7,10 +8,12 @@ import { getSetting, setSetting } from '@/lib/providers';
 export const maxDuration = 60;
 
 async function work() {
-  const result = await runJobs();
-  const earlier = (await getSetting<string[]>('worker.runs')) ?? [];
-  await setSetting('worker.runs', [...earlier.slice(-11), new Date().toISOString()]);
-  return result;
+  return cronRun('jobs', async () => {
+    const result = await runJobs();
+    const earlier = (await getSetting<string[]>('worker.runs')) ?? [];
+    await setSetting('worker.runs', [...earlier.slice(-11), new Date().toISOString()]);
+    return result;
+  });
 }
 
 /**

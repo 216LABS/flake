@@ -12,6 +12,7 @@ import { log } from './log';
 import { notifyOffice } from './messaging';
 import { getProviders, getSetting, setSetting, weatherNow } from './providers';
 import { saltRuleFor, saltSettings } from './salt-triggers';
+import { weatherWanted } from './test-companies';
 import { sha256Hex } from './tokens';
 
 const HOUR = 3600 * 1000;
@@ -149,12 +150,19 @@ export async function mapNewLots(tenantId: string) {
 }
 
 /** /api/cron/weather: 60 min normally, 15 min when snow is forecast within 24 h or an alert is active. */
+/** Companies with an active lot that weather is worth pulling for (issue 257). */
+async function weatherTenants() {
+  return (await serviceDb().execute(sql`select distinct s.tenant_id as id from site s join tenant t on t.id = s.tenant_id where s.active and ${weatherWanted}`)) as unknown as { id: string }[];
+}
+
 export async function scheduleWeather() {
   const breaker = await breakerState();
   if (breakerOpen(breaker)) return { skipped: 'breaker_open', cells: 0 };
   await mapSites();
   const now = await weatherNow();
-  const cells = await serviceDb().selectDistinct({ office: site.nws_office, x: site.nws_grid_x, y: site.nws_grid_y }).from(site).where(and(eq(site.active, true), sql`${site.nws_office} is not null`));
+  // Only companies weather is worth pulling for: not idle QA and test companies (issue 257).
+  const cells = (await serviceDb().execute(sql`select distinct s.nws_office as office, s.nws_grid_x as x, s.nws_grid_y as y
+    from site s join tenant t on t.id = s.tenant_id where s.active and s.nws_office is not null and ${weatherWanted}`)) as unknown as { office: string; x: number; y: number }[];
   let queued = 0;
   let stormy = false;
   const latest = await latestGrids(cells);
@@ -168,7 +176,7 @@ export async function scheduleWeather() {
       queued++;
     }
   }
-  const tenants = await serviceDb().selectDistinct({ id: site.tenant_id }).from(site).where(eq(site.active, true));
+  const tenants = await weatherTenants();
   for (const t of tenants) await enqueue('weather.fetch_alerts', { tenantId: t.id }, { dedupeKey: `alerts:${t.id}:${Math.floor(Date.now() / (15 * 60000))}` });
   // Issue 203. The Blend is checked hourly and only downloaded when a new run with percentiles is out (4 a day). HRRR
   // and radar only while snow is near or a storm is running. Each covers every lot in one pass.
@@ -237,6 +245,24 @@ type ModelKind = keyof typeof MODEL_SOURCE;
 /** How old a run can be and still count: a Blend run covers 24 h ahead, HRRR 6 h, radar is the last hour. */
 const MODEL_MAX_AGE_MS: Record<ModelKind, number> = { nbm: 12 * HOUR, nowcast: 3 * HOUR, radar: 2 * HOUR };
 
+/** How long to leave a NOAA source alone after it throttles us (403 or 429). Its next hourly check after that tries again. */
+export const MODEL_BACKOFF_MS = 3 * HOUR;
+export const backoffKey = (kind: ModelKind) => `weather.backoff.${kind}`;
+const THROTTLED = /\b(403|429)\b/;
+const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Says how a model source failed at the right level (issue 257). The NWS grid covers for all of these, so only a failure
+ * nobody expected is an error: throttling and NOAA's own outages are warnings, and a file not written yet is routine.
+ */
+function noteModelFailure(kind: ModelKind, err: unknown) {
+  const text = errText(err);
+  if (THROTTLED.test(text)) log.warn(`${kind} throttled by NOAA, skipping it for 3 h, NWS grid only`, { error: text });
+  else if (/\b404\b/.test(text)) log.info(`${kind} file not there yet, NWS grid only`, { error: text });
+  else if (/\b5\d\d\b|fetch failed|timeout|ECONNRESET/i.test(text)) log.warn(`${kind} unavailable, NWS grid only`, { error: text });
+  else log.error(`${kind} unavailable, NWS grid only`, err);
+}
+
 /**
  * weather.nbm / weather.nowcast / weather.radar: one fetch for every active lot, archived and stored as a snapshot,
  * then every company's triggers are checked again. A source that's down is logged and skipped. It never trips the NWS
@@ -244,7 +270,10 @@ const MODEL_MAX_AGE_MS: Record<ModelKind, number> = { nbm: 12 * HOUR, nowcast: 3
  */
 export async function fetchModel(kind: ModelKind) {
   const db = serviceDb();
-  const points = await db.select({ id: site.id, lat: site.lat, lon: site.lon }).from(site).where(eq(site.active, true));
+  // NOAA throttled us recently: leave this source alone until the backoff ends (issue 257). Real time, not the demo clock.
+  const until = await getSetting<string>(backoffKey(kind));
+  if (until && Date.parse(until) > Date.now()) return null;
+  const points = (await db.execute(sql`select s.id, s.lat, s.lon from site s join tenant t on t.id = s.tenant_id where s.active and ${weatherWanted}`)) as unknown as { id: string; lat: number; lon: number }[];
   if (!points.length) return null;
   const { weather } = await getProviders();
   const now = await weatherNow();
@@ -255,7 +284,8 @@ export async function fetchModel(kind: ModelKind) {
   try {
     result = kind === 'nbm' ? await weather.fetchNbm(now, points, last?.summary.cycle) : kind === 'nowcast' ? await weather.fetchNowcast(now, points, last?.summary.cycle) : await weather.fetchRadar(now, points);
   } catch (err) {
-    log.error(`${kind} unavailable, NWS grid only`, err);
+    noteModelFailure(kind, err);
+    if (THROTTLED.test(errText(err))) await setSetting(backoffKey(kind), new Date(Date.now() + MODEL_BACKOFF_MS).toISOString());
     return null;
   }
   if (!result) return null;
@@ -266,7 +296,7 @@ export async function fetchModel(kind: ModelKind) {
     : { valid_at: result.validAt, sites: result.samples };
   const snap = await insertSnapshot({ source, fetchedAt: now, lastModified: null, url: result.url, path, sha256, summary: { ...summary, ...(result.synthetic ? { synthetic: true } : {}) } });
   if (kind !== 'radar') {
-    const tenants = await db.selectDistinct({ id: site.tenant_id }).from(site).where(eq(site.active, true));
+    const tenants = await weatherTenants();
     for (const t of tenants) await enqueue('trigger.evaluate', { tenantId: t.id }, { dedupeKey: `evaluate:${t.id}:${kind}:${key}` });
   }
   return snap;
