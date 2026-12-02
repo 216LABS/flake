@@ -367,6 +367,26 @@ export async function triggerInputs(t: { id: string; timezone: string }, sites: 
 export const ALERT_GROW_MS = 24 * HOUR;
 const lastGrown = (a: { created_at: string | null; detail: Record<string, unknown> }) => Math.max(Date.parse(a.created_at!), typeof a.detail.grown_at === 'string' ? Date.parse(a.detail.grown_at) : 0);
 
+/** An open alert nobody acted on and that hasn't grown in this long closes itself (Sam, Dec 2). */
+export const ALERT_EXPIRE_MS = 48 * HOUR;
+
+/**
+ * Part of the 5-minute late check: open alerts that haven't grown in 48 h are closed as expired, so a dashboard doesn't
+ * keep last week's snow. Marked expired, not dismissed by a person; nobody is told.
+ */
+export async function expireStaleAlerts(): Promise<number> {
+  const db = serviceDb();
+  const open = await db.select().from(trigger_alert).where(eq(trigger_alert.status, 'open'));
+  let n = 0;
+  for (const a of open) {
+    if (Date.now() - lastGrown(a) < ALERT_EXPIRE_MS) continue;
+    const done = await db.update(trigger_alert).set({ status: 'dismissed', detail: { ...a.detail, expired_at: new Date().toISOString() } })
+      .where(and(eq(trigger_alert.id, a.id), eq(trigger_alert.status, 'open'))).returning({ id: trigger_alert.id });
+    n += done.length;
+  }
+  return n;
+}
+
 /** trigger.evaluate: ADDENDUM_WEATHER section 3 for one tenant. Creates alerts only, never a dispatch. */
 export async function evaluateTenant(tenantId: string): Promise<string[]> {
   const db = serviceDb();

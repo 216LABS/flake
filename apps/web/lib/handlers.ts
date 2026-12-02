@@ -116,6 +116,7 @@ export async function lateCheckAll() {
   await step('late', lateCheck);
   await step('no_show', noShowCheck);
   await step('fatigue', fatigueCheck);
+  await step('alerts_expired', async () => (await import('./weather')).expireStaleAlerts());
   if (failed) throw failed;
   return out;
 }

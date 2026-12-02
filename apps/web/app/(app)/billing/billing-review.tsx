@@ -121,7 +121,7 @@ export function BillingReview({ stormId, initial, canExport, showFees, stormActi
       {readOnly ? <p className="mb-4 rounded-md bg-tint p-3 text-sm text-ink-2" data-testid="view-only-note">You have view-only access. Ask the owner to approve, void or send bills.</p> : null}
       {!stripeReady && rows.length ? (
         <p className="mb-4 rounded-md bg-info-tint p-3 text-sm text-link" data-testid="stripe-not-connected">
-          Stripe isn&apos;t connected, so approving doesn&apos;t charge anyone. Approve, then send each customer their link ({sending ? 'Send bill, or ' : ''}copy it or text it from your phone), and press Mark paid when the money comes in.{paymentsAvailable ? <> To take cards, connect Stripe in <a className={proseLink} href="/settings?tab=payments">Settings, Payments</a>.</> : null}
+          {paymentsAvailable ? <>Stripe isn&apos;t connected</> : <>Card payments aren&apos;t on</>}, so approving doesn&apos;t charge anyone. Approve, then send each customer their link ({sending ? 'Send bill, or ' : ''}copy it or text it from your phone), and press Mark paid when the money comes in.{paymentsAvailable ? <> To take cards, connect Stripe in <a className={proseLink} href="/settings?tab=payments">Settings, Payments</a>.</> : null}
         </p>
       ) : null}
       {/* The answer first: how much, how many are ready, how many need a look, and the one button that matters

@@ -91,3 +91,38 @@ describe('open alerts: only a fresh one grows, retired lots drop out', () => {
     expect(fresh[0]!.detail.headline).toContain('1 site at trigger');
   });
 });
+
+/** Sam, Dec 2: an open alert nobody acted on closes itself after 48 h without growing, on the 5-minute late check. */
+describe('stale open alerts expire', () => {
+  it('expires a 3-day-old alert, marked expired, and leaves a fresh one open', async () => {
+    const { expireStaleAlerts } = await import('@/lib/weather');
+    const w = await makeWorld();
+    const [old] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'forecast', site_ids: [w.siteIds[0]!], detail: { headline: 'Old' }, created_at: new Date(Date.now() - 3 * DAY).toISOString() }).returning();
+    const [fresh] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'forecast', site_ids: [w.siteIds[1]!], detail: { headline: 'New' } }).returning();
+    // One that grew an hour ago is still live, however old.
+    const [grown] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'depth_report', site_ids: [w.siteIds[2]!], detail: { headline: 'Grew', grown_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }, created_at: new Date(Date.now() - 5 * DAY).toISOString() }).returning();
+    expect(await expireStaleAlerts()).toBeGreaterThanOrEqual(1);
+    const rows = new Map((await db().select().from(trigger_alert).where(eq(trigger_alert.tenant_id, w.tenantId))).map((r) => [r.id, r]));
+    expect(rows.get(old!.id)!.status).toBe('dismissed');
+    expect(rows.get(old!.id)!.detail.expired_at).toBeTruthy();
+    expect(rows.get(fresh!.id)!.status).toBe('open');
+    expect(rows.get(grown!.id)!.status).toBe('open');
+  });
+});
+
+/** Issue 273: lots added after the map job started still get a job of their own. */
+describe('new lots always get a map job', () => {
+  it('one waiting job covers many lots; once it starts, the next lot queues another', async () => {
+    const { queueMapNewLots } = await import('@/lib/sites');
+    const w = await makeWorld();
+    const jobs = async () => (await db().execute(sql`select id from job where kind = 'weather.map_sites' and payload->>'tenantId' = ${w.tenantId} and done_at is null`) as unknown as { id: number }[]);
+    await queueMapNewLots(w.tenantId);
+    await queueMapNewLots(w.tenantId);
+    expect(await jobs()).toHaveLength(1);
+    // The worker takes it.
+    await db().execute(sql`update job set locked_until = now() + interval '1 minute' where kind = 'weather.map_sites' and payload->>'tenantId' = ${w.tenantId}`);
+    await queueMapNewLots(w.tenantId);
+    expect(await jobs()).toHaveLength(2);
+    await db().execute(sql`delete from job where kind = 'weather.map_sites' and payload->>'tenantId' = ${w.tenantId}`);
+  });
+});

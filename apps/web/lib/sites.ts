@@ -1,6 +1,6 @@
 import { FREE_SITE_LIMIT, proFeaturesEnabled } from '@flake/core/fees';
 import { todayIn } from '@flake/core/time';
-import { and, app_setting, asService, contract, customer, eq, inArray, isNull, route, route_stop, run_stop, site, sql, storm, storm_run, tenant, type Tx } from '@flake/db';
+import { and, app_setting, asService, contract, customer, eq, inArray, isNull, route, route_stop, run_stop, serviceDb, site, sql, storm, storm_run, tenant, type Tx } from '@flake/db';
 import { HttpError } from './http';
 
 /** The free plan's site cap, for every way a site is added. Two saved at once can't both take the last place. */
@@ -86,8 +86,14 @@ export async function takeSitesOffWork(tx: Tx, siteIds: string[]) {
     .where(and(inArray(run_stop.site_id, siteIds), inArray(run_stop.storm_run_id, live.map((r) => r.id)), inArray(run_stop.status, ['open', 'enroute', 'problem'])));
 }
 
-/** New lots get their forecast area within a minute (issue 224). One job per company per minute, however many lots. */
+/**
+ * New lots get their forecast area within a minute (issue 224). A job still waiting covers any number of new lots; once
+ * it has started, a lot added after it needs another one (issue 273: lots added in the same minute were missed).
+ */
 export async function queueMapNewLots(tenantId: string) {
   const { enqueue } = await import('./jobs');
-  await enqueue('weather.map_sites', { tenantId }, { dedupeKey: `map_sites:${tenantId}:${Math.floor(Date.now() / 60_000)}` });
+  const waiting = await serviceDb().execute(sql`select 1 from job where kind = 'weather.map_sites' and payload->>'tenantId' = ${tenantId}
+    and done_at is null and dead_at is null and (locked_until is null or locked_until < now()) limit 1`) as unknown as unknown[];
+  if (waiting.length) return;
+  await enqueue('weather.map_sites', { tenantId }, { dedupeKey: `map_sites:${tenantId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` });
 }
