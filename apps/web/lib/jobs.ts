@@ -12,6 +12,11 @@ const LANE_NOW = ['storm.publish_links', 'notify.route_changed', 'notify.party',
 const LANE_LATER = ['report.completion', 'billing.installments', 'weather.nohrsc', 'qbo.poll'];
 // A Blend run decodes a dozen national fields: alone, so it never shares a function's memory with a proof render.
 const LANE_HEAVY = ['photo.process', 'proof.render', 'weather.nbm'];
+/**
+ * Someone is standing there waiting on these, so each runs right after the response by its own key. In the shared
+ * queue it took its turn behind one trigger check per company after every forecast poll, and driver links went out late.
+ */
+const RUN_AT_ONCE = ['storm.publish_links'];
 /** Waiting jobs move up a lane this often, so a busy night can't leave the lower lanes waiting forever. */
 const AGE_UP_SECONDS = 600;
 /** These hold a whole image in memory, so they run one at a time. */
@@ -26,6 +31,7 @@ export async function enqueue(kind: string, payload: Record<string, unknown>, op
     .values({ kind, payload, dedupe_key: opts.dedupeKey ?? null, run_at: (opts.runAt ?? new Date()).toISOString() })
     .onConflictDoNothing({ target: job.dedupe_key });
   if (LANE_NOW.includes(kind) && !opts.runAt) wakeForUrgentWork();
+  if (RUN_AT_ONCE.includes(kind) && opts.dedupeKey && !opts.runAt) runSoon(opts.dedupeKey);
 }
 
 let wakeScheduled = false;
