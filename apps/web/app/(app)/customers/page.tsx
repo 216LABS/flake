@@ -70,7 +70,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
               <tr key={c.id} className="max-md:relative" data-testid="customer-row">
                 {/* On a phone the whole card opens the customer (issue 47). */}
                 <Td className="wrap-anywhere max-md:text-base">
-                  <Link className="font-semibold text-ink underline-offset-2 hover:underline max-md:after:absolute max-md:after:inset-0" href={`/customers/${c.id}`}>{c.name}</Link>
+                  <Link prefetch={false} className="font-semibold text-ink underline-offset-2 hover:underline max-md:after:absolute max-md:after:inset-0" href={`/customers/${c.id}`}>{c.name}</Link>
                   {/* Its own line under the name on every row, so rows line up whatever the name's length (issue 265). */}
                   {waitingIds.has(c.id) ? <span className="mt-1 block"><Badge tone="amber" data-testid="quote-waiting">Quote waiting</Badge></span> : null}
                   {/* On a phone one line says it all, so a long list stays scannable. */}

@@ -30,8 +30,13 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data } = await supabase.auth.getUser();
-  if (!data.user && APP_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  // Claims, not getUser: with asymmetric signing keys the token is checked here without a call to Auth on every request
+  // and prefetch (speed pass, Dec 2). It still refreshes an expiring session. Pages check the user with Auth themselves.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ?? null;
+  const signedIn = Boolean(claims?.sub);
+  const email = typeof claims?.email === 'string' ? claims.email : null;
+  if (!signedIn && APP_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = request.nextUrl.clone();
     // Back to this page after signing in, e.g. from an alert email opened on a signed-out phone (issue 142).
     const next = safeNext(`${pathname}${request.nextUrl.search}`);
@@ -41,7 +46,7 @@ export async function proxy(request: NextRequest) {
   }
   // Every company's data (issues 245, 250): anyone not on ADMIN_EMAILS gets the app's 404, with a real 404 status.
   // The page checks again; this runs first because a page can't change the status once the layout has streamed.
-  if ((pathname === '/admin/companies' || pathname.startsWith('/admin/companies/')) && !isAdminEmail(data.user?.email)) {
+  if ((pathname === '/admin/companies' || pathname.startsWith('/admin/companies/')) && !isAdminEmail(email)) {
     return NextResponse.rewrite(new URL('/not-found-hidden', request.url), { status: 404 });
   }
   return response;

@@ -3,6 +3,7 @@ import { and, eq, membership, serviceDb, tenant, withUser, type MemberRole, type
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
+import { cache } from 'react';
 import { HttpError } from './http';
 import { RANK_OF, roleAllows, type Role } from './roles';
 
@@ -36,13 +37,20 @@ export async function supabaseServer() {
   });
 }
 
-export async function currentUser(): Promise<{ id: string; email: string | null } | null> {
+/**
+ * The signed-in person, checked with Supabase Auth once per request: the layout and the page both ask, and each ask was
+ * a network call to Auth (speed pass, Dec 2: 3 to 4 per page). React's cache lasts one server request, never longer.
+ */
+export const currentUser = cache(async (): Promise<{ id: string; email: string | null } | null> => {
   const supabase = await supabaseServer();
   const { data } = await supabase.auth.getUser();
   return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
-}
+});
 
-async function contextFor(user: { id: string; email: string | null }): Promise<OfficeContext | null> {
+/** Their membership and company, once per request too. */
+const contextFor = cache(async (user: { id: string; email: string | null }): Promise<OfficeContext | null> => contextForUncached(user));
+
+async function contextForUncached(user: { id: string; email: string | null }): Promise<OfficeContext | null> {
   const [m] = await serviceDb().select().from(membership).where(eq(membership.user_id, user.id)).limit(1);
   if (!m) return null;
   const [t] = await serviceDb().select().from(tenant).where(eq(tenant.id, m.tenant_id));

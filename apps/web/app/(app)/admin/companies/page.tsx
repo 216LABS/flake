@@ -61,7 +61,7 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
             return (
               <tr key={r.id} data-testid="company-row" data-company={r.name}>
                 <Td className="wrap-anywhere">
-                  <Link className={entityLink} href={`/admin/companies/${r.id}`} data-testid="company-open">{r.name}</Link>
+                  <Link prefetch={false} className={entityLink} href={`/admin/companies/${r.id}`} data-testid="company-open">{r.name}</Link>
                   <span className="block text-xs text-muted">{r.owner ?? 'No owner'}</span>
                   <span className="block text-xs text-muted">Joined {day(r.created_at)}, last sign-in {day(r.last_login)}</span>
                   {badges.length ? <span className="mt-1 flex flex-wrap gap-1" data-testid="company-badges">{badges.map((b) => <Badge key={b.key} tone={b.tone} data-badge={b.key}>{b.text}</Badge>)}</span> : null}

@@ -15,7 +15,7 @@ export function StormList({ storms, selected }: { storms: StormSummary[]; select
   const billed = storms.filter((s) => s.status === 'billed');
   const row = (s: StormSummary) => (
     <li key={s.id} className="shrink-0 snap-start max-lg:w-[78%] max-lg:max-w-72">
-      <Link href={`/billing?storm=${s.id}`} aria-current={s.id === selected ? 'page' : undefined} data-testid="storm-row" data-status={s.status}
+      <Link prefetch={false} href={`/billing?storm=${s.id}`} aria-current={s.id === selected ? 'page' : undefined} data-testid="storm-row" data-status={s.status}
         className={cn('block rounded-control border p-3 text-sm transition-colors hover:border-ink', s.id === selected ? 'border-ink bg-surface shadow-drop' : 'border-line-faint bg-surface')}>
         <span className="block font-semibold text-ink">{s.name}</span>
         <span className="block text-sm text-muted">{s.when} · {STATUS_WORD[s.status] ?? s.status}</span>
