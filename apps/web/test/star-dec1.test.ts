@@ -23,8 +23,8 @@ describe('the 5-minute late-check cron runs the whole check (251)', () => {
     const res = await lateCheckCron(req('/api/cron/late-check', { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }), {});
     expect(res.status).toBe(200);
     const body = await res.json();
-    // Every step ran: the idle close, late lots, no-shows, long shifts.
-    expect(Object.keys(body).sort()).toEqual(['auto_closed', 'fatigue', 'late', 'no_show']);
+    // Every step ran: the idle close, late lots, no-shows, long shifts, stale alerts.
+    expect(Object.keys(body).sort()).toEqual(['alerts_expired', 'auto_closed', 'fatigue', 'late', 'no_show']);
     const [s] = await db().select().from(storm).where(eq(storm.id, st.storm.id));
     expect(s!.status).toBe('closed');
     expect(s!.closed_note).toMatch(/no visits in 48 h/);
