@@ -91,6 +91,35 @@ async function processPhoto(tenantId: string, photoId: string) {
  * route (issue 249): they opened it, the office shared it by hand, or Flake's text actually went. A link nobody was
  * given can't be late; the board still shows the lot as late.
  */
+/**
+ * Everything the 5-minute late check does, for the cron route and the storm.late_check job alike (issue 251: the cron
+ * called lateCheck() alone, so the idle-storm close, no-show and fatigue checks never ran in production). Storms
+ * forgotten for 48 hours close first, so they raise no late or no-show alert (issue 249). One step failing doesn't
+ * stop the others; the first failure is thrown after all of them ran, so the cron still reports it.
+ */
+export async function lateCheckAll() {
+  const { autoCloseIdleStorms } = await import('./idle-storms');
+  const { noShowCheck } = await import('./noshow');
+  const { fatigueCheck } = await import('./fatigue');
+  const out: Record<string, unknown> = {};
+  let failed: unknown = null;
+  const step = async (name: string, fn: () => Promise<unknown>) => {
+    try {
+      out[name] = await fn();
+    } catch (e) {
+      failed ??= e;
+      out[name] = { error: (e as Error).message };
+      console.error(`late_check.${name} failed`, e);
+    }
+  };
+  await step('auto_closed', autoCloseIdleStorms);
+  await step('late', lateCheck);
+  await step('no_show', noShowCheck);
+  await step('fatigue', fatigueCheck);
+  if (failed) throw failed;
+  return out;
+}
+
 export async function lateCheck() {
   const db = serviceDb();
   const active = await db.select({ storm, tenant }).from(storm).innerJoin(tenant, eq(tenant.id, storm.tenant_id)).where(eq(storm.status, 'active'));
@@ -149,14 +178,7 @@ export const JOB_HANDLERS: Record<string, JobHandler> = {
   'trigger.evaluate': (p) => oneAtATime(`alerts:${p.tenantId}`, () => evaluateTenant(p.tenantId)),
   'storm.publish_links': (p) => sendRunLink(p.tenantId, p.runId),
   'storm.late_check': async () => {
-    // Storms forgotten for 48 hours with nothing done close first, so they stop raising late alerts (issue 249).
-    const { autoCloseIdleStorms } = await import('./idle-storms');
-    await autoCloseIdleStorms();
-    await lateCheck();
-    const { noShowCheck } = await import('./noshow');
-    await noShowCheck();
-    const { fatigueCheck } = await import('./fatigue');
-    await fatigueCheck();
+    await lateCheckAll();
   },
   'notify.customer': (p) => notifyCustomer(p as Parameters<typeof notifyCustomer>[0]),
   'notify.visit_done': async (p) => {

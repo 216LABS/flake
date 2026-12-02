@@ -300,7 +300,8 @@ export const siteWalkCreate = z.object({
 export const stormNotify = z.object({ siteIds: z.array(uuid).min(1), template: z.enum(['late', 'on_the_way']), time: z.string().trim().max(40).optional() })
   // "We expect to reach X by ." helps nobody (issue 148): a running-late message says when.
   .refine((b) => b.template !== 'late' || Boolean(b.time), { message: 'Pick the time you expect to get there.', path: ['time'] });
-export const stormClose = z.object({ force: z.boolean().default(false) });
+/** `discard`: the idle card and Start storm's "close it first" (issue 252): a storm with no visit at all drafts nothing. */
+export const stormClose = z.object({ force: z.boolean().default(false), discard: z.boolean().default(false) });
 export const stormCallOut = z.object({ time: z.string().max(40) });
 
 export const billingRetry = z.object({ draftId: uuid });

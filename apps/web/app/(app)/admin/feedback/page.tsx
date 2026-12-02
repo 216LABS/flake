@@ -1,6 +1,5 @@
 import { Card, EmptyState, PageHeader } from '@flake/ui';
-import { notFound } from 'next/navigation';
-import { requirePage } from '@/lib/auth';
+import { requireAdminPage } from '@/lib/auth';
 import { listFeedback } from '@/lib/feedback';
 import { isPlatformAdmin } from '@/lib/salt-orders';
 
@@ -9,8 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** 216LABS only: everything sent with the corner "Report a problem" button, newest first, even when the email copy didn't go out. */
 export default async function FeedbackAdmin() {
-  const ctx = await requirePage();
-  if (!isPlatformAdmin(ctx.email)) notFound();
+  const { timezone } = await requireAdminPage(isPlatformAdmin);
   const items = await listFeedback();
   return (
     <>
@@ -21,7 +19,7 @@ export default async function FeedbackAdmin() {
             <li key={f.id}>
               <Card data-testid="feedback-item">
                 <p className="whitespace-pre-wrap wrap-anywhere">{f.message}</p>
-                <p className="mt-2 text-sm text-muted">{f.company}, {f.email ?? 'unknown'} ({f.role}), on {f.path}, {new Date(f.at).toLocaleString('en-US', { timeZone: ctx.tenant.timezone })}</p>
+                <p className="mt-2 text-sm text-muted">{f.company}, {f.email ?? 'unknown'} ({f.role}), on {f.path}, {new Date(f.at).toLocaleString('en-US', { timeZone: timezone })}</p>
               </Card>
             </li>
           ))}

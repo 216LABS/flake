@@ -1,8 +1,8 @@
 import { Badge, Button, Input, PageHeader, Table, Td, Th } from '@flake/ui';
 import { fmtLocal } from '@flake/core/time';
 import Link from 'next/link';
-import { requirePage } from '@/lib/auth';
-import { companyBadges, isTestCompany, listCompanies, requireCompaniesAdmin } from '@/lib/admin-companies';
+import { requireAdminPage } from '@/lib/auth';
+import { companyBadges, isTestCompany, listCompanies, isCompaniesAdmin } from '@/lib/admin-companies';
 import { ButtonLink, entityLink, FilterTabs } from '@/components/links';
 import { CompanyPicker } from './company-picker';
 
@@ -14,8 +14,7 @@ export const dynamic = 'force-dynamic';
  * trigger, nothing left running. The only action is the link to the sending switch.
  */
 export default async function CompaniesAdmin({ searchParams }: { searchParams: Promise<{ all?: string; q?: string }> }) {
-  const ctx = await requirePage();
-  requireCompaniesAdmin(ctx.email);
+  const { timezone } = await requireAdminPage(isCompaniesAdmin);
   const sp = await searchParams;
   const all = sp.all === '1';
   // Search by company name (issue 250), across QA and demo companies too when they're shown.
@@ -23,7 +22,7 @@ export default async function CompaniesAdmin({ searchParams }: { searchParams: P
   const rows = await listCompanies();
   const shown = (all ? rows : rows.filter((r) => !isTestCompany(r.name))).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
   const keep = (more: string) => [more, q ? `q=${encodeURIComponent(q)}` : ''].filter(Boolean).join('&');
-  const tz = ctx.tenant.timezone;
+  const tz = timezone;
   const day = (s: string | null) => (s ? fmtLocal(s, tz, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
   return (
     <>

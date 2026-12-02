@@ -16,9 +16,12 @@ export const SNOOZE_HOURS = 24;
 
 export interface IdleStorm { id: string; tenant_id: string; name: string; started_at: string }
 
-/** Nothing has happened on it: no visit, no driver opened a link, no driver tapped anything. */
+/**
+ * Nothing has happened on it: no visit, no driver opened a link, no driver tapped anything, and no route handed out by
+ * hand (issue 252: a storm whose links were just texted from the office phone is being worked).
+ */
 const NOTHING_DONE = sql`not exists (select 1 from visit v where v.storm_id = st.id)
-  and not exists (select 1 from storm_run r where r.storm_id = st.id and r.link_opened_at is not null)
+  and not exists (select 1 from storm_run r where r.storm_id = st.id and (r.link_opened_at is not null or r.shared_by_hand_at is not null))
   and not exists (select 1 from driver_action a join storm_run r on r.id = a.storm_run_id where r.storm_id = st.id)`;
 
 /**

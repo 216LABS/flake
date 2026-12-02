@@ -1,15 +1,16 @@
 import { Badge, Card, Eyebrow, Table, Td, Th } from '@flake/ui';
 import { fmtLocal } from '@flake/core/time';
 import { notFound } from 'next/navigation';
+import { after } from 'next/server';
 import type { ReactNode } from 'react';
-import { requirePage } from '@/lib/auth';
+import { requireAdminPage } from '@/lib/auth';
 import { isUuid } from '@/lib/http';
 import { money } from '@/lib/client';
 import {
   adminBills, adminCustomers, adminDrivers, adminLots, adminMessages, adminRoutes, adminStorms, adminVisits, asTab, COMPANY_TABS, companyBadges, companyDetail, companyHead, companyNames,
-  logAdminView, requireCompaniesAdmin, TAB_LABEL, TAB_LIMIT, tabCounts, type AdminVisit, type CompanyTab, type LinkState, type ListTab,
+  logAdminView, isCompaniesAdmin, TAB_LABEL, TAB_LIMIT, tabCounts, type AdminVisit, type CompanyTab, type LinkState, type ListTab,
 } from '@/lib/admin-companies';
-import { CHANNEL_LABEL, invoiceStatus, kindLabel, messageLabel, messageStatus, stormStatus } from '@/lib/labels';
+import { billingLabel, CHANNEL_LABEL, invoiceStatus, kindLabel, messageLabel, messageStatus, stormStatus } from '@/lib/labels';
 import { Breadcrumb, FilterTabs } from '@/components/links';
 import { CompanyPicker } from '../company-picker';
 
@@ -24,21 +25,22 @@ const LINK_WORD: Record<LinkState, { word: string; tone: 'gray' | 'amber' | 'gre
 };
 
 /**
- * 216LABS only (issues 245 and 250): one company, read-only, in tabs. Nothing here writes to the company or offers an
- * action. No message bodies, token links, pay links, photo links, driver phones or emails, or streets; the only
- * address shown is the owner's email.
+ * 216LABS only (issues 245 and 250): one company, read-only, in sections. Nothing here writes to the company or offers
+ * an action. Everything needed to triage shows (Sam, Nov 30), except links that work as keys (route, quote, records and
+ * pay links read "[link]") and photo storage paths (photos load through the admin-only route).
  */
 export default async function CompanyAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
-  const ctx = await requirePage();
-  requireCompaniesAdmin(ctx.email);
+  const { email, timezone } = await requireAdminPage(isCompaniesAdmin);
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const head = await companyHead(id);
   if (!head) notFound();
   const tab = asTab((await searchParams).tab);
-  const [counts, companies] = await Promise.all([tabCounts(id), companyNames(), logAdminView(ctx.email, id, tab)]);
+  // Recorded after the page is sent: the log never holds up a page (issue 253).
+  after(() => logAdminView(email, id, tab));
+  const [counts, companies] = await Promise.all([tabCounts(id), companyNames()]);
   const label = (t: CompanyTab) => (t === 'overview' ? TAB_LABEL[t] : `${TAB_LABEL[t]} (${counts[t]})`);
-  const tz = ctx.tenant.timezone;
+  const tz = timezone;
   const when = (s: string | null) => (s ? fmtLocal(s, tz) : '');
   return (
     <>
@@ -74,18 +76,27 @@ function Empty({ cols, children }: { cols: number; children: ReactNode }) {
 function VisitsTable({ visits, when, showStorm, testId }: { visits: AdminVisit[]; when: (s: string | null) => string; showStorm: boolean; testId?: string }) {
   return (
     <Table stack data-testid={testId}>
-      <thead><tr><Th>Arrived</Th><Th>Lot</Th><Th>Driver</Th>{showStorm ? <Th>Storm</Th> : null}<Th>Photos</Th></tr></thead>
+      <thead><tr><Th>Arrived</Th><Th>Lot</Th><Th>Driver</Th>{showStorm ? <Th>Storm</Th> : null}<Th>Work</Th><Th>Photos</Th></tr></thead>
       <tbody>
         {visits.map((v) => (
           <tr key={v.id} data-testid="admin-visit">
             <Td className="font-medium">{when(v.arrived_at) || 'Not yet'}{v.departed_at ? <span className="block text-xs font-normal text-muted">Left {when(v.departed_at)}</span> : null}</Td>
-            <Td label="Lot" className="wrap-anywhere">{v.lot}</Td>
+            <Td label="Lot" className="wrap-anywhere"><div className="min-w-0">{v.lot}{v.customer ? <span className="block text-xs text-muted">{v.customer}</span> : null}</div></Td>
             <Td label="Driver">{v.driver ?? 'No driver'}</Td>
             {showStorm ? <Td label="Storm" className="wrap-anywhere">{v.storm}</Td> : null}
-            <Td label="Photos">{v.photos}</Td>
+            <Td label="Work" className="wrap-anywhere"><div className="min-w-0">{v.services.join(', ') || 'Nothing marked'}{v.depth_in !== null ? `, ${v.depth_in}"` : ''}{v.notes ? <span className="block text-xs text-muted">{v.notes}</span> : null}</div></Td>
+            <Td label="Photos">
+              {v.photo_ids.length ? (
+                <div className="flex min-w-0 flex-wrap gap-1" data-testid="admin-photos">
+                  {/* Through the admin-only photo route: the page never holds a storage path or a signed link. */}
+                  {v.photo_ids.slice(0, 6).map((p) => <a key={p} href={`/api/admin/photos/${p}`} target="_blank" rel="noopener"><img src={`/api/admin/photos/${p}?thumb`} alt="Visit photo" loading="lazy" className="size-14 rounded object-cover" /></a>)}
+                  {v.photo_ids.length > 6 ? <span className="self-center text-xs text-muted">+{v.photo_ids.length - 6}</span> : null}
+                </div>
+              ) : 'None'}
+            </Td>
           </tr>
         ))}
-        {!visits.length ? <Empty cols={showStorm ? 5 : 4}>No visits.</Empty> : null}
+        {!visits.length ? <Empty cols={showStorm ? 6 : 5}>No visits.</Empty> : null}
       </tbody>
     </Table>
   );
@@ -99,14 +110,23 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
         <>
           <Shown tab={tab} n={list.length} total={counts.customers} />
           <Table stack data-testid="admin-customers">
-            <thead><tr><Th>Customer</Th><Th>Where</Th><Th>Status</Th><Th>Contracts</Th></tr></thead>
+            <thead><tr><Th>Customer</Th><Th>Contact</Th><Th>Lots</Th><Th>Contracts</Th></tr></thead>
             <tbody>
               {list.map((c) => (
                 <tr key={c.id} data-testid="admin-customer">
-                  <Td className="wrap-anywhere font-medium">{c.name}<span className="block text-xs font-normal text-muted">{kindLabel(c.kind)}</span></Td>
-                  <Td label="Where" className="wrap-anywhere">{c.places.join('; ') || 'No lots'}</Td>
-                  <Td label="Status">{c.archived ? <Badge>Archived</Badge> : <Badge tone="green">Active</Badge>}</Td>
-                  <Td label="Contracts">{c.signed} signed, {c.waiting} waiting{c.draft ? `, ${c.draft} draft` : ''}</Td>
+                  <Td className="wrap-anywhere font-medium">{c.name}<span className="block text-xs font-normal text-muted">{kindLabel(c.kind)}, {billingLabel(c.billing_mode)}{c.archived ? ', archived' : ''}</span></Td>
+                  <Td label="Contact" className="wrap-anywhere"><div className="min-w-0">{c.contact_name ? <span className="block">{c.contact_name}</span> : null}{c.phone ? <span className="block" data-testid="admin-customer-phone">{c.phone}</span> : null}{c.email ? <span className="block">{c.email}</span> : null}{!c.contact_name && !c.phone && !c.email ? <span className="text-muted">None on file</span> : null}</div></Td>
+                  <Td label="Lots" className="wrap-anywhere"><div className="min-w-0">{c.lots.length ? c.lots.map((l, i) => <span key={i} className="block">{l}</span>) : <span className="text-muted">No lots</span>}</div></Td>
+                  <Td label="Contracts" className="wrap-anywhere"><div className="min-w-0">
+                    <span className="block">{c.signed} signed, {c.waiting} waiting{c.draft ? `, ${c.draft} draft` : ''}</span>
+                    {c.contracts.length ? (
+                      <details className="mt-1"><summary className="cursor-pointer text-sm text-link">Prices</summary>
+                        <ul className="mt-1 space-y-1 text-xs" data-testid="admin-contracts">
+                          {c.contracts.map((k, i) => <li key={i}><span className="font-semibold">{k.season} {k.status === 'accepted' ? (k.office_recorded ? 'signed (recorded by the office)' : 'signed') : k.status === 'sent' ? 'waiting' : k.status}</span>, {k.lot}{k.services.map((s, j) => <span key={j} className="block">{s}</span>)}</li>)}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </div></Td>
                 </tr>
               ))}
               {!list.length ? <Empty cols={4}>No customers.</Empty> : null}
@@ -120,13 +140,12 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
       return (
         <>
           <Shown tab={tab} n={list.length} total={counts.lots} />
-          <p className="mb-2 text-sm text-muted">Lots are named by customer, city and ZIP, never the street.</p>
           <Table stack data-testid="admin-lots">
             <thead><tr><Th>Lot</Th><Th>Active</Th><Th>Forecast grid</Th><Th>Route</Th></tr></thead>
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} data-testid="admin-lot">
-                  <Td className="wrap-anywhere font-medium">{s.name}</Td>
+                  <Td className="wrap-anywhere font-medium">{s.name}<span className="block text-xs font-normal text-muted">{s.customer ?? 'No customer'}</span></Td>
                   <Td label="Active">{s.active ? 'Yes' : 'No'}</Td>
                   <Td label="Forecast grid">{s.nws ?? <Badge tone="amber">Not mapped</Badge>}</Td>
                   <Td label="Route" className="wrap-anywhere">{s.routes.join(', ') || 'None'}</Td>
@@ -144,16 +163,17 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
         <>
           <Shown tab={tab} n={list.length} total={counts.drivers} />
           <Table stack data-testid="admin-drivers">
-            <thead><tr><Th>Driver</Th><Th>Latest route link</Th><Th>Last seen</Th></tr></thead>
+            <thead><tr><Th>Driver</Th><Th>Contact</Th><Th>Latest route link</Th><Th>Last seen</Th></tr></thead>
             <tbody>
               {list.map((d) => (
                 <tr key={d.id} data-testid="admin-driver">
                   <Td className="wrap-anywhere font-medium">{d.name}<span className="block text-xs font-normal text-muted">{d.kind === 'sub' ? 'Subcontractor' : 'Employee'}{d.active ? '' : ', removed'}</span></Td>
+                  <Td label="Contact" className="wrap-anywhere"><div className="min-w-0">{d.phone ? <span className="block" data-testid="admin-driver-phone">{d.phone}</span> : null}{d.email ? <span className="block">{d.email}</span> : null}{!d.phone && !d.email ? <span className="text-muted">None on file</span> : null}</div></Td>
                   <Td label="Latest route link"><div className="min-w-0"><Badge tone={LINK_WORD[d.link].tone} data-link={d.link}>{LINK_WORD[d.link].word}</Badge>{d.link_storm ? <span className="mt-1 block text-xs text-muted wrap-anywhere">{d.link_storm}{d.link_at ? `, ${when(d.link_at)}` : ''}</span> : null}</div></Td>
                   <Td label="Last seen">{when(d.last_seen) || 'Never'}</Td>
                 </tr>
               ))}
-              {!list.length ? <Empty cols={3}>No drivers.</Empty> : null}
+              {!list.length ? <Empty cols={4}>No drivers.</Empty> : null}
             </tbody>
           </Table>
         </>
@@ -174,7 +194,7 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
                     {r.archived ? <Badge>Archived</Badge> : null}
                   </summary>
                   <ol className="space-y-1 border-t border-line-faint px-3 py-2 text-sm">
-                    {r.stops.map((s) => <li key={s.seq} className="wrap-anywhere"><span className="text-muted">{s.seq}.</span> {s.name}{s.active ? '' : ' (inactive)'}</li>)}
+                    {r.stops.map((s) => <li key={s.seq} className="wrap-anywhere"><span className="text-muted">{s.seq}.</span> {s.name}{s.customer ? <span className="text-muted">, {s.customer}</span> : null}{s.active ? '' : ' (inactive)'}</li>)}
                     {!r.stops.length ? <li className="text-muted">No stops.</li> : null}
                   </ol>
                 </details>
@@ -234,8 +254,18 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
                 <tr key={b.id} data-testid="admin-bill">
                   <Td className="wrap-anywhere font-medium">{b.customer ?? 'No customer'}<span className="block text-xs font-normal text-muted">{when(b.created_at)}</span></Td>
                   <Td label="Storm" className="wrap-anywhere">{b.storm ?? ''}</Td>
-                  <Td label="Status">{invoiceStatus(b.status)}</Td>
-                  <Td label="Amount">{money(b.amount_cents)}</Td>
+                  <Td label="Status"><div className="min-w-0">{invoiceStatus(b.status)}{b.due_on ? <span className="block text-xs text-muted">Due {b.due_on}</span> : null}{b.status_detail ? <span className="block text-xs text-muted wrap-anywhere">{b.status_detail}</span> : null}</div></Td>
+                  <Td label="Amount"><div className="min-w-0">
+                    <span className="font-semibold">{money(b.amount_cents)}</span>
+                    {b.lines.length || b.flags.length ? (
+                      <details className="mt-1"><summary className="cursor-pointer text-sm text-link">{b.lines.length} {b.lines.length === 1 ? 'line' : 'lines'}{b.flags.length ? `, ${b.flags.length} flagged` : ''}</summary>
+                        <ul className="mt-1 space-y-1 text-xs" data-testid="admin-bill-lines">
+                          {b.lines.map((l, i) => <li key={i} className="flex justify-between gap-2 wrap-anywhere"><span>{l.description}</span><span className="shrink-0">{money(l.amount_cents)}</span></li>)}
+                          {b.flags.map((f, i) => <li key={`f${i}`} className="text-warn-ink wrap-anywhere">{f}</li>)}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </div></Td>
                 </tr>
               ))}
               {!list.length ? <Empty cols={4}>No bills.</Empty> : null}
@@ -258,7 +288,7 @@ async function Panel({ tab, id, owner, counts, when, tz }: { tab: CompanyTab; id
   }
 }
 
-function MessagesTable({ list, when }: { list: { created_at: string; channel: string; template: string; status: string; to_owner: boolean }[]; when: (s: string | null) => string }) {
+function MessagesTable({ list, when }: { list: { created_at: string; channel: string; template: string; status: string; to_owner: boolean; to?: string; body?: string }[]; when: (s: string | null) => string }) {
   return (
     <Table stack data-testid="company-messages">
       <thead><tr><Th>When</Th><Th>Channel</Th><Th>Message</Th><Th>Status</Th></tr></thead>
@@ -266,8 +296,8 @@ function MessagesTable({ list, when }: { list: { created_at: string; channel: st
         {list.map((m, i) => (
           <tr key={i} data-testid="admin-message">
             <Td className="font-medium">{when(m.created_at)}</Td>
-            <Td label="Channel">{CHANNEL_LABEL[m.channel] ?? m.channel}{m.to_owner ? <span className="block text-xs text-muted">to the owner</span> : null}</Td>
-            <Td label="Message">{messageLabel(m.template)}</Td>
+            <Td label="Channel"><div className="min-w-0">{CHANNEL_LABEL[m.channel] ?? m.channel}{m.to ? <span className="block text-xs text-muted wrap-anywhere">{m.to}{m.to_owner ? ' (owner)' : ''}</span> : m.to_owner ? <span className="block text-xs text-muted">to the owner</span> : null}</div></Td>
+            <Td label="Message" className="wrap-anywhere"><div className="min-w-0">{messageLabel(m.template)}{m.body ? <details className="mt-1"><summary className="cursor-pointer text-sm text-link">What it said</summary><p className="mt-1 whitespace-pre-wrap text-xs" data-testid="admin-message-body">{m.body}</p></details> : null}</div></Td>
             <Td label="Status">{messageStatus(m.status)}</Td>
           </tr>
         ))}

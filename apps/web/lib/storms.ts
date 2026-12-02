@@ -457,11 +457,16 @@ async function closeStormOnce(ctx: Ctx, stormId: string, force: boolean) {
  * Close, then draft the invoices, so Billing review already has them when the office lands there (issue 48). The close
  * stands even if drafting fails: the billing page offers Generate drafts, and the failure is logged.
  */
-export async function closeStormAndDraft(ctx: Ctx, stormId: string, force: boolean) {
+export async function closeStormAndDraft(ctx: Ctx, stormId: string, force: boolean, opts: { discard?: boolean } = {}) {
   const { storm: closed, closedNow } = await closeStormOnce(ctx, stormId, force);
   let drafted: number | null = null;
-  // Only the close that ended the storm drafts. A second tap gets the storm back and leaves Billing as it is.
-  if (closedNow) {
+  // Only the close that ended the storm drafts. A second tap gets the storm back and leaves Billing as it is. Thrown
+  // away from the idle card or Start storm (`discard`), a storm with no visit at all drafts nothing: no $0 bill flagged
+  // "missing visit" per customer to clear (issue 252). A plain Close still drafts, because a storm plowed with the
+  // phones left home has no visits either, and its not-plowed card is how the office records them.
+  const visited = closedNow && opts.discard ? (await serviceDb().execute(sql`select exists (select 1 from visit where storm_id = ${stormId} and tenant_id = ${ctx.tenantId}) as v`) as unknown as { v: boolean }[])[0]?.v : false;
+  if (closedNow && opts.discard && !visited) drafted = 0;
+  else if (closedNow) {
     try {
       drafted = (await generateDrafts(ctx, stormId)).length;
     } catch (e) {

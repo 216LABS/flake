@@ -8,8 +8,9 @@ const fromFile = existsSync(file)
   : {};
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const env = { ...process.env, ...fromFile, APP_ENV: 'test', NEXT_PUBLIC_APP_ENV: 'test', PROVIDERS_MODE: 'mock', SSO_PROVIDERS: 'azure,google', APP_BASE_URL: `http://localhost:${PORT}`,
-  // One platform admin, the demo owner, so tests can see the Admin tab and pages are absent for everyone else (issue 250).
-  ADMIN_EMAILS: process.env.ADMIN_EMAILS || fromFile.ADMIN_EMAILS || 'demo@flake.test' } as Record<string, string>;
+  // Two platform admins: the demo owner, and one with no company (issue 254). Everyone else isn't, so tests can see
+  // the Admin tab and pages are absent for them (issue 250).
+  ADMIN_EMAILS: process.env.ADMIN_EMAILS || fromFile.ADMIN_EMAILS || 'demo@flake.test,admin-nocompany@flake.test' } as Record<string, string>;
 for (const [k, v] of Object.entries(env)) process.env[k] = v;
 
 /**

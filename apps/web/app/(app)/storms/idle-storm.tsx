@@ -30,7 +30,7 @@ export function IdleStorm({ id, name, hours, onBoard = false }: { id: string; na
       <p className="font-semibold text-ink">{onBoard ? 'This storm' : name} has had no visits for {hours} h. Close it?</p>
       <p className="mt-1">Nobody has opened a route or finished a lot. Closing bills nothing. Left alone, Flake closes it at 48 h.</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button size="sm" variant="accent" disabled={busy} data-testid="idle-close" onClick={() => void run(() => api(`/api/storms/${id}/close`, { body: { force: false } }))}>Close it</Button>
+        <Button size="sm" variant="accent" disabled={busy} data-testid="idle-close" onClick={() => void run(() => api(`/api/storms/${id}/close`, { body: { force: false, discard: true } }))}>Close it</Button>
         <Button size="sm" variant="outline" disabled={busy} data-testid="idle-keep" onClick={() => void run(() => api(`/api/storms/${id}/snooze`, { method: 'POST' }))}>Keep it open</Button>
       </div>
       {error ? <p className="mt-2 text-danger" role="alert">{error}</p> : null}

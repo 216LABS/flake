@@ -32,7 +32,7 @@ describe('cityZip', () => {
 });
 
 describe('a company seen through the admin tabs', () => {
-  it('counts match a plain SQL count, and no street, phone, email, token link, pay link or photo path appears anywhere', async () => {
+  it('counts match SQL; addresses, contacts, prices, bill lines and message text show; no key link, pay link or photo path does', async () => {
     const w = await makeWorld();
     await db().update(site).set({ address: '1470 Detroit Ave, Lakewood, OH 44107' }).where(eq(site.id, w.siteIds[0]!));
     // A storm with a sent route, one visit with a photo, then a bill with a pay link.
@@ -47,6 +47,8 @@ describe('a company seen through the admin tabs', () => {
     await closeStorm(ctxOf(w), st.storm.id, true);
     await generateDrafts(ctxOf(w), st.storm.id);
     await db().update(invoice_draft).set({ pay_link: 'https://pay.example/inv_secret_123' }).where(eq(invoice_draft.storm_id, st.storm.id));
+    // A message whose body carries the driver's route link, the way a route text does.
+    await db().execute(sql`insert into message_log (tenant_id, channel, to_addr, template, body, status, idempotency_key) values (${w.tenantId}, 'sms', '+12165550191', 'crew_link', ${`Your route: http://localhost:3999/d/${token} reply STOP to opt out`}, 'sent', ${`admin-test:${w.tenantId}`})`);
 
     const head = await companyHead(w.tenantId);
     const counts = await tabCounts(w.tenantId);
@@ -71,17 +73,26 @@ describe('a company seen through the admin tabs', () => {
     for (const k of ['customers', 'lots', 'drivers', 'routes', 'storms', 'visits', 'bills'] as const) expect(tabs[k], k).toHaveLength(counts[k]);
 
     const all = JSON.stringify(tabs);
+    // What 216LABS needs to triage is all there (Sam, Nov 30): every street, phone and email.
     const streets = ((await db().execute(sql`select address from site where tenant_id = ${t}`)) as unknown as { address: string }[]).map((s) => s.address.split(',')[0]!);
     const contacts = ((await db().execute(sql`select phone_e164 as a, email as b from crew_member where tenant_id = ${t} union all select phone_e164, email from customer where tenant_id = ${t}`)) as unknown as { a: string | null; b: string | null }[])
       .flatMap((r) => [r.a, r.b]).filter((x): x is string => Boolean(x));
+    for (const shown of [...streets, ...contacts]) expect(all, shown).toContain(shown);
+    // Never a link that works as a key, a pay link, or a photo's storage path.
     const runs = await db().select().from(storm_run).where(eq(storm_run.tenant_id, t));
-    for (const secret of [...streets, ...contacts, token, ...runs.map((r) => r.link_token_hash), 'inv_secret_123', 'pay.example', 'secret-bucket', 'photo-abc']) {
+    for (const secret of [token, ...runs.map((r) => r.link_token_hash), 'inv_secret_123', 'pay.example', 'secret-bucket', 'photo-abc']) {
       expect(all, secret).not.toContain(secret);
     }
     expect(all).not.toMatch(/https?:\/\//);
+    const routeText = tabs.messages.find((m) => m.template === 'crew_link')!;
+    expect(routeText.body).toBe('Your route: [link] reply STOP to opt out');
+    expect(routeText.to).toBe('+12165550191');
 
-    // What the tabs do say.
-    expect(tabs.lots.map((l) => l.name)).toContain(`${tabs.customers.find((c) => c.places.includes('Lakewood 44107'))!.name}, Lakewood 44107`);
+    // What else the tabs say.
+    expect(tabs.lots.map((l) => l.name)).toContain('Site 0, 1470 Detroit Ave, Lakewood, OH 44107'.replace('Site 0', (await db().select().from(site).where(eq(site.id, w.siteIds[0]!)))[0]!.label));
+    expect(tabs.customers.some((c) => c.contracts.some((k) => k.services.some((s) => /\$\d/.test(s))))).toBe(true);
+    expect(tabs.bills.some((b) => b.lines.length > 0 && b.lines.every((l) => l.description.length > 0))).toBe(true);
+    expect(tabs.visits[0]!.photo_ids).toHaveLength(1);
     expect(tabs.storms[0]!.visits).toHaveLength(1);
     expect(tabs.storms[0]!.visits[0]!.photos).toBe(1);
     expect(tabs.visits[0]!.photos).toBe(1);

@@ -20,7 +20,7 @@ export default function Page() {
         ['What should a snow removal invoice show?', 'Each visit or storm with its date, what was done (plow, salt, walks), the quantity and price, the total, when it is due, and how to pay. For per-inch pricing, say how deep the snow was and how it was measured.'],
         ['Per push or per storm on the invoice?', 'Bill the way the contract prices it. Per push lists each plowing; per storm lists one charge per event; seasonal lists the installment due. Salt usually goes on its own line by the bag, ton or application.'],
         ['Can I add a salt surcharge?', 'Yes, as its own line, priced from the salt you used. Saying why in one sentence helps customers accept it.'],
-        ['Is this an accounting system?', 'No. It makes one invoice at a time. Flake builds them from your drivers\' visits and sends them to QuickBooks, free this season.'],
+        ['Is this an accounting system?', 'No. It makes one invoice at a time. Flake builds them from your drivers\' visits and gives you a QuickBooks invoice file, free this season.'],
       ]}
       explainer={<>
         <h2 className="text-xl font-semibold text-ink">Bills customers don&apos;t argue with</h2>

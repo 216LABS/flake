@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { api } from '@/lib/client';
 import { AuthShell } from '../auth-shell';
 
-export function OnboardingForm({ email = null, split = false }: { email?: string | null; split?: boolean }) {
+export function OnboardingForm({ email = null, split = false, admin = false }: { email?: string | null; split?: boolean; admin?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [agree, setAgree] = useState(false);
@@ -20,6 +20,11 @@ export function OnboardingForm({ email = null, split = false }: { email?: string
             <p className="mt-1">This sign-in made a separate, empty account. Sign out, sign in with the email code to {email}, then connect Microsoft or Google under Account. After that either one opens your company.</p>
             <form action="/auth/signout" method="post"><Button type="submit" variant="accent" className="mt-3 w-full" data-testid="split-sign-out">Sign out and use the email code</Button></form>
           </div>
+        ) : null}
+        {admin ? (
+          <p className="mb-6 rounded-md bg-tint-3 p-3 text-sm" data-testid="onboarding-admin">
+            You&apos;re a Flake platform admin. <Link className="font-semibold text-link underline" href="/admin/companies" data-testid="onboarding-admin-link">Open Admin</Link> to see every company. You don&apos;t need a company of your own.
+          </p>
         ) : null}
         <h1 className="font-display text-3xl font-semibold tracking-tight">Set up your company</h1>
         <p className="mt-1 text-sm text-muted">Free for the 2026-27 season. No card needed.</p>

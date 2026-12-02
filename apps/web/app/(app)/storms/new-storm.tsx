@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/client';
 
-export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = [], idle = [] }: { routes: { id: string; name: string; default_crew_id: string | null }[]; crew: { id: string; name: string; kind: string }[]; defaultName: string; unrouted?: string[]; declined?: string[]; idle?: { id: string; name: string }[] }) {
+export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = [], idle = [] }: { routes: { id: string; name: string; default_crew_id: string | null }[]; crew: { id: string; name: string; kind: string }[]; defaultName: string; unrouted?: string[]; declined?: string[]; idle?: { id: string; name: string; stale?: boolean }[] }) {
   const router = useRouter();
   const [name, setName] = useState(defaultName);
   const [picked, setPicked] = useState<Record<string, string>>(Object.fromEntries(routes.map((r) => [r.id, r.default_crew_id ?? ''])));
@@ -15,7 +15,8 @@ export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = 
   const [busySites, setBusySites] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A running storm nobody worked (issue 249): closed first by default, so there's one storm, not two side by side.
-  const [closeFirst, setCloseFirst] = useState<string[]>(idle.map((s) => s.id));
+  // Ticked only when it's been sitting 12 hours or more; one started minutes ago is offered but left alone (issue 252).
+  const [closeFirst, setCloseFirst] = useState<string[]>(idle.filter((s) => s.stale).map((s) => s.id));
   const submit = async (skipBusy = false) => {
     setBusy(true);
     setError(null);
@@ -25,7 +26,7 @@ export function NewStorm({ routes, crew, defaultName, unrouted = [], declined = 
       // Every included route says who drives it. An empty choice is sent as "nobody", not left for the route's usual driver.
       const crewAssignments = Object.fromEntries(routeIds.map((id) => [id, picked[id] || null]));
       // It has no visits, so closing it bills nothing.
-      for (const id of closeFirst) await api(`/api/storms/${id}/close`, { body: { force: false } });
+      for (const id of closeFirst) await api(`/api/storms/${id}/close`, { body: { force: false, discard: true } });
       setCloseFirst([]);
       const out = await api<{ id: string }>('/api/storms', { body: { name, routeIds, crewAssignments, skipBusy } });
       router.push(`/storms/${out.id}`);
