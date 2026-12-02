@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { closeDb, eq, serviceDb, sql, tenant } from '@flake/db';
 import * as providers from '@/lib/providers';
-import { backoffKey, fetchModel, mapSites, MODEL_BACKOFF_MS, scheduleWeather } from '@/lib/weather';
+import { backoffKey, fetchCell, fetchModel, mapSites, MODEL_BACKOFF_MS, scheduleWeather } from '@/lib/weather';
 import { createStorm, ctxOf, makeWorld } from './helpers';
 
 /** Issue 257: no weather pulls for idle QA and test companies, and NOAA throttling backs off instead of retrying. */
@@ -80,6 +80,38 @@ describe('NOAA throttling (257)', () => {
       expect(await providers.getSetting(backoffKey('radar'))).toBeNull();
     } finally {
       spy.mockRestore();
+    }
+  });
+});
+
+describe('NWS "not modified" (STAR on #257)', () => {
+  it('a 304 stores a check row with the current time that points at the same archived forecast', async () => {
+    const w = await company(`Not Modified Plow ${Date.now()}`);
+    const [cell] = (await db().execute(sql`select nws_office as office, nws_grid_x as x, nws_grid_y as y from site where tenant_id = ${w.tenantId} and nws_office is not null limit 1`)) as unknown as { office: string; x: number; y: number }[];
+    // Read by time: other files store rows for the same Lakewood cells at other demo-clock times.
+    const at = async (iso: string) => (await db().execute(sql`select fetched_at, storage_path, sha256, summary from weather_snapshot where source = 'nws_grid' and office = ${cell!.office} and grid_x = ${cell!.x} and grid_y = ${cell!.y} and fetched_at = ${iso}::timestamptz order by id desc limit 1`) as unknown as { fetched_at: string; storage_path: string; sha256: string; summary: Record<string, unknown> }[])[0];
+    const clockBefore = await providers.getSetting<string>('dev.clock');
+    try {
+      await providers.setSetting('dev.clock', '2025-12-12T18:00:00Z');
+      await fetchCell(cell!.office, cell!.x, cell!.y);
+      const first = (await db().execute(sql`select fetched_at, storage_path, sha256, summary from weather_snapshot where source = 'nws_grid' and office = ${cell!.office} and grid_x = ${cell!.x} and grid_y = ${cell!.y} and fetched_at <= '2025-12-12T18:00:00Z' order by fetched_at desc, id desc limit 1`) as unknown as { storage_path: string; sha256: string; summary: Record<string, unknown> }[])[0]!;
+      const real = await providers.getProviders();
+      const spy = vi.spyOn(providers, 'getProviders').mockResolvedValue({ ...real, weather: Object.assign(Object.create(Object.getPrototypeOf(real.weather)), real.weather, { fetchGridpoint: async () => ({ notModified: true as const, url: 'mock://not-modified' }) }) });
+      try {
+        await providers.setSetting('dev.clock', '2025-12-12T21:00:00Z');
+        await fetchCell(cell!.office, cell!.x, cell!.y);
+      } finally {
+        spy.mockRestore();
+      }
+      const second = (await at('2025-12-12T21:00:00Z'))!;
+      expect(second).toBeTruthy();
+      expect(second.storage_path).toBe(first.storage_path);
+      expect(second.sha256).toBe(first.sha256);
+      expect(second.summary.not_modified).toBe(true);
+      expect(second.summary.hourly).toEqual(first.summary.hourly);
+    } finally {
+      if (clockBefore) await providers.setSetting('dev.clock', clockBefore);
+      else await db().execute(sql`delete from app_setting where key = 'dev.clock'`);
     }
   });
 });

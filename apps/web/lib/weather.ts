@@ -219,6 +219,14 @@ export async function fetchCell(office: string, x: number, y: number) {
       source: 'nws_grid', office, grid_x: x, grid_y: y, fetchedAt: now, lastModified: doc.lastModified, url: doc.url, path, sha256,
       summary: { ...summarize(series, now.getTime()), alerts: [], ...(doc.synthetic ? { synthetic: true } : {}), hourly: { snow: packBuckets(series.snowIn, from, to), ice: packBuckets(series.iceIn, from, to), temp: packBuckets(series.tempF, from, to) } },
     });
+  } else if (last) {
+    // NWS says nothing changed. Record the check as its own row, pointing at the same archived forecast, so the newest
+    // snapshot says when it was last confirmed. Without it, the dashboard named a forecast hours old as its source and
+    // every cell looked stale, so it was fetched again every 15 minutes (STAR on #257).
+    await insertSnapshot({
+      source: 'nws_grid', office, grid_x: x, grid_y: y, fetchedAt: now, lastModified: last.last_modified, url: last.request_url, path: last.storage_path, sha256: last.sha256,
+      summary: { ...last.summary, ...summarize(seriesFromSummary(last.summary), now.getTime()), not_modified: true },
+    });
   }
   const tenants = await serviceDb().selectDistinct({ id: site.tenant_id }).from(site).where(and(eq(site.nws_office, office), eq(site.nws_grid_x, x), eq(site.nws_grid_y, y), eq(site.active, true)));
   for (const t of tenants) await enqueue('trigger.evaluate', { tenantId: t.id });

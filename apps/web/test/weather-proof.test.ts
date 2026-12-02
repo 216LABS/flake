@@ -52,12 +52,17 @@ describe('weather and triggers', () => {
     expect(snap!.summary.snow_next12h_in).toBeGreaterThan(0);
   });
 
-  it('a second fetch is conditional and adds no snapshot', async () => {
+  it('a second fetch is conditional: no new forecast is archived, only a check row pointing at the same one', async () => {
     const [c] = await cellsOf(w.tenantId);
-    const count = async () => (await serviceDb().select().from(weather_snapshot).where(and(eq(weather_snapshot.office, c!.office!), eq(weather_snapshot.grid_x, c!.x!), eq(weather_snapshot.grid_y, c!.y!)))).length;
-    const before = await count();
+    const rows = async () => serviceDb().select().from(weather_snapshot).where(and(eq(weather_snapshot.source, 'nws_grid'), eq(weather_snapshot.office, c!.office!), eq(weather_snapshot.grid_x, c!.x!), eq(weather_snapshot.grid_y, c!.y!)));
+    const before = await rows();
     await fetchCell(c!.office!, c!.x!, c!.y!);
-    expect(await count()).toBe(before);
+    const after = await rows();
+    const added = after.filter((r) => !before.some((b) => b.id === r.id));
+    expect(added).toHaveLength(1);
+    expect(added[0]!.summary.not_modified).toBe(true);
+    // Same archived document: nothing new was downloaded or stored.
+    expect(before.some((b) => b.sha256 === added[0]!.sha256 && b.storage_path === added[0]!.storage_path)).toBe(true);
   });
 
   it('creates an alert per kind, never a storm, and only once per event', async () => {

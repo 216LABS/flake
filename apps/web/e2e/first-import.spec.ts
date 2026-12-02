@@ -54,3 +54,38 @@ test('a new owner imports a list, is told to quote first, and quotes are priced 
   await expect(page.getByTestId('needs-route')).toBeVisible();
   await expect(page.getByTestId('setup-step').filter({ hasText: 'Quote your lots' })).toHaveAttribute('data-done', 'yes');
 });
+
+async function newOwner(page: import('@playwright/test').Page) {
+  const email = `firstimport-${randomUUID().slice(0, 6)}@flake.test`;
+  expect((await page.request.post(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/signup`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! }, data: { email, password: 'flake-demo-only' } })).ok()).toBe(true);
+  await page.request.post('/api/dev/login', { data: { email } });
+  await page.goto('/dashboard');
+  await page.waitForURL('**/onboarding');
+  const name = `First Import ${randomUUID().slice(0, 6)}`;
+  await page.getByTestId('company').fill(name);
+  await page.getByTestId('agree-terms').check();
+  await page.getByTestId('create-company').click();
+  await page.waitForURL('**/dashboard');
+  return name;
+}
+
+test('with sending off, the wizard last step says so and offers one button that makes the quote and its link', async ({ page }) => {
+  await newOwner(page);
+  // The wizard's last step says sending is off instead of promising an email.
+  await page.goto('/customers/new');
+  await page.getByTestId('c-name').fill('Wizard Walk');
+  await page.getByTestId('c-email').fill('wizard@example.com');
+  await page.getByTestId('next').click();
+  await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
+  await page.getByTestId('find').click();
+  await expect(page.getByTestId('sqft')).toContainText('sq ft');
+  await page.getByTestId('next').click();
+  await page.getByTestId('price').fill('75.00');
+  await page.getByTestId('next').click();
+  await page.getByTestId('next').click();
+  await page.getByTestId('next').click();
+  await expect(page.getByTestId('quote-send-note')).toContainText('isn’t sending for your company yet');
+  await expect(page.getByTestId('send-quote')).toHaveText('Make quote and get link');
+  await expect(page.getByTestId('link-only-quote')).toHaveCount(0);
+
+});

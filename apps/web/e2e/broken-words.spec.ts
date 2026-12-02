@@ -71,7 +71,9 @@ test('no short label on any screen breaks a word across two lines at 375 wide', 
       await expect(d.getByTestId('next-stop').or(d.getByTestId('onsite'))).toBeVisible();
       if (await d.getByTestId('next-stop').isVisible()) {
         for (const w of await brokenWords(d)) found.push(`driver (${lang}): ${w}`);
-        await d.getByTestId('arrive').click();
+        // The phone can pick up the first pass's visit and switch to on site at any moment, taking Arrive away; a plain
+        // click then waits out the whole test (CI on bd81257). Click it only while it's there; on site is checked below.
+        await d.getByTestId('arrive').click({ timeout: 5000 }).catch(() => undefined);
       }
       await expect(d.getByTestId('onsite')).toBeVisible();
       for (const w of await brokenWords(d)) found.push(`driver on site (${lang}): ${w}`);

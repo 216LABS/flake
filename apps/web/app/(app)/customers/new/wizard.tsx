@@ -31,7 +31,7 @@ const sameLot = (a: string, b: string) => {
   return Boolean(num(a)) && num(a) === num(b) && sameStreet(a, b);
 };
 
-export function Wizard({ layers, rateCard, routes, existing, others = [], knownLots = [], paymentsReady = false }: { paymentsReady?: boolean; others?: { id: string; name: string }[]; knownLots?: { customer_id: string; customer: string; label: string; address: string }[]; layers: TileLayers; rateCard: RateCard; routes: { id: string; name: string; site_ids: string[] }[]; existing?: { id: string; name: string; kind: string; email: string } }) {
+export function Wizard({ layers, rateCard, routes, existing, others = [], knownLots = [], paymentsReady = false, sendingOn = true }: { sendingOn?: boolean; paymentsReady?: boolean; others?: { id: string; name: string }[]; knownLots?: { customer_id: string; customer: string; label: string; address: string }[]; layers: TileLayers; rateCard: RateCard; routes: { id: string; name: string; site_ids: string[] }[]; existing?: { id: string; name: string; kind: string; email: string } }) {
   const router = useRouter();
   const firstStep = existing ? 1 : 0;
   // Each step is a history entry (?step=2), so the browser's Back, or a swipe back on a phone, goes to the step before
@@ -381,7 +381,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             <p><b>{c.name}</b>, {label || address}</p>
             <p>{sqft ? `${sqft.toLocaleString()} sq ft` : 'Area not set'}{walkLf ? `, ${walkLf} ft of walks` : ''}</p>
             <p>{pricingLabel(pricingType)}{pricingType !== 'per_inch_tier' ? `: $${price}` : ''}, {trigger === 0 ? 'zero tolerance' : <>{trigger}&quot; trigger</>}{withSalt ? ', plus salt' : ''}</p>
-            <p className="mt-2 text-muted">Sending goes to {c.email || 'no email yet, so you will get a link to share'}. The customer sees the scope, price and terms, and signs.{paymentsReady ? ' They can put a card or bank account on file.' : ' Payments are not connected yet, so they pay the way you set under How customers pay you.'}</p>
+            <p className="mt-2 text-muted" data-testid="quote-send-note">{sendingOn ? <>Sending goes to {c.email || 'no email yet, so you will get a link to share'}.</> : 'Flake isn’t sending for your company yet, so nothing goes out: you get the quote’s link to text or email the customer yourself.'} The customer sees the scope, price and terms, and signs.{paymentsReady ? ' They can put a card or bank account on file.' : ' Payments are not connected yet, so they pay the way you set under How customers pay you.'}</p>
           </div>
         ) : null}
         {error ? <p className="mt-3 text-sm text-danger" role="alert">{error}</p> : null}
@@ -390,8 +390,9 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
           {step < STEPS.length - 1 ? <Button variant="accent" disabled={!canNext} data-testid="next" onClick={() => setStep(step + 1)}>Next</Button> : (
             <div className="flex flex-wrap justify-end gap-2">
               {/* Nothing is emailed or texted: for a quote handed over in person (issue 92). */}
-              <Button variant="outline" disabled={busy} data-testid="link-only-quote" onClick={() => void finish(false)}>Get link only</Button>
-              <Button variant="accent" disabled={busy} data-testid="send-quote" onClick={() => void finish()}>Send quote</Button>
+              {/* With sending off both would do the same thing, so there's one button that says what it does. */}
+              {sendingOn ? <Button variant="outline" disabled={busy} data-testid="link-only-quote" onClick={() => void finish(false)}>Get link only</Button> : null}
+              <Button variant="accent" disabled={busy} data-testid="send-quote" onClick={() => void finish()}>{sendingOn ? 'Send quote' : 'Make quote and get link'}</Button>
             </div>
           )}
         </div>
