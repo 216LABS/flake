@@ -100,6 +100,15 @@ describe('evaluateSite', () => {
     const d = evaluateSite(site, wx([0, 0, 0]), T0 + 2 * H, [{ lat: 41.481, lon: -81.801, depth_in: 3, at: T0 + H }]);
     expect(d[0]!.kind).toBe('depth_report');
     expect(d[0]!.event_key.startsWith('quiet:')).toBe(true);
+    expect(d[0]!.by_driver).toBe(true);
+  });
+  it('says a driver measured it only when the driver report is what put the lot at trigger', () => {
+    const report = (depth_in: number) => [{ lat: 41.481, lon: -81.801, depth_in, at: T0 + H }];
+    const depth = (reports: ReturnType<typeof report>) => evaluateSite(site, wx([1.5, 1, 0]), T0 + 2 * H, reports).find((x) => x.kind === 'depth_report')!;
+    expect(depth([]).by_driver).toBeUndefined();
+    expect(depth(report(4)).by_driver).toBe(true);
+    expect(depth(report(2.2)).by_driver).toBeUndefined();
+    expect(depth(report(1)).by_driver).toBeUndefined();
   });
   it('uses the latest nearby report and ignores far, future or pre-event reports', () => {
     const reports = [
