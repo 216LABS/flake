@@ -78,14 +78,15 @@ export function isLate(window: ServiceWindow | null | undefined, stormStartedAt:
   if (!window?.open_by) return false;
   const current = localHm(now, tz);
   const started = localHm(stormStartedAt, tz);
+  // The last deadline that has passed: today's, or yesterday's if today's is still ahead. Late when it fell after the
+  // storm began. Comparing times alone broke past midnight: a lot due 11:42 PM read as on time at 12:02 AM.
+  const day = current.hm > window.open_by ? now : now - 24 * 3600_000;
+  const deadline = current.hm > window.open_by ? current.date : localHm(day, tz).date;
   if (window.days?.length) {
-    const day = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(now)).toLowerCase();
-    if (!window.days.map((d) => d.toLowerCase().slice(0, 3)).includes(day)) return false;
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(day)).toLowerCase();
+    if (!window.days.map((d) => d.toLowerCase().slice(0, 3)).includes(weekday)) return false;
   }
-  if (current.hm <= window.open_by) return false;
-  // Storm began today after the deadline had already passed: nothing was promised for today.
-  if (started.date === current.date && started.hm > window.open_by) return false;
-  return true;
+  return `${deadline} ${window.open_by}` > `${started.date} ${started.hm}`;
 }
 
 /**

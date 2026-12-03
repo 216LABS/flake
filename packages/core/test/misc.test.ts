@@ -127,6 +127,15 @@ describe('isLate', () => {
     expect(isLate({ open_by: '06:00', days: ['Friday'] }, started, Date.parse('2025-12-12T12:00:00Z'), tz)).toBe(true);
     expect(isLate({ open_by: '06:00' }, Date.parse('2025-12-12T13:00:00Z'), Date.parse('2025-12-12T15:00:00Z'), tz)).toBe(false);
   });
+  it('stays late past midnight, and across days, for a deadline the storm was already running for', () => {
+    const night = Date.parse('2025-12-13T03:30:00Z'); // 10:30 PM local, Dec 12
+    expect(isLate({ open_by: '23:42' }, night, Date.parse('2025-12-13T05:02:00Z'), tz)).toBe(true); // 12:02 AM
+    expect(isLate({ open_by: '23:42' }, night, Date.parse('2025-12-13T04:30:00Z'), tz)).toBe(false); // 11:30 PM
+    // Began after Friday's 6 AM: Saturday 5 AM is before any promise; Sunday 5 AM is past Saturday's.
+    expect(isLate({ open_by: '06:00' }, Date.parse('2025-12-12T13:00:00Z'), Date.parse('2025-12-13T10:00:00Z'), tz)).toBe(false);
+    expect(isLate({ open_by: '06:00' }, Date.parse('2025-12-12T13:00:00Z'), Date.parse('2025-12-14T10:00:00Z'), tz)).toBe(true);
+    expect(isLate({ open_by: '23:42', days: ['fri'] }, night, Date.parse('2025-12-13T05:02:00Z'), tz)).toBe(true);
+  });
 });
 
 describe('i18n', () => {
