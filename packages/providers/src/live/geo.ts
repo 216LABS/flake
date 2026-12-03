@@ -20,6 +20,14 @@ export function countyParcels(env: Record<string, string | undefined> = process.
 
 type ParcelFeature = { geometry: Geom; properties: Record<string, unknown> };
 
+/**
+ * Ohio outside the counties above: the state's address points (LBRS, which sit on the building, not the street) and
+ * ODNR's statewide parcel layer, both free and checked live on 2026-12-03 in Lake, Lorain, Summit, Medina and Franklin.
+ */
+const OHIO_ADDRESS_POINTS = 'https://maps.ohio.gov/arcgis/rest/services/Hosted/Ohio_Statewide_LBRS_Address_Points/FeatureServer/0/query';
+const OHIO_PARCELS = 'https://gis.ohiodnr.gov/arcgis/rest/services/OIT_Services/odnr_landbase_v2/MapServer/4/query';
+const inOhio = (lat: number, lon: number) => lat >= 38.3 && lat <= 42.4 && lon >= -84.9 && lon <= -80.45;
+
 /** The middle of a parcel, near enough: the average of its outline's corners. */
 export function parcelCenter(g: Geom): { lat: number; lon: number } {
   const ring = (g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0]?.[0]) ?? [];
@@ -76,7 +84,32 @@ export class LiveParcels implements ParcelProvider {
         continue;
       }
     }
-    return null;
+    return inOhio(lat, lon) ? this.ohio(lat, lon, typed).catch(() => null) : null;
+  }
+
+  /** The state's address point for the typed number and street, then the statewide parcel under it. */
+  private async ohio(lat: number, lon: number, typed: { n: string; street: string } | null): Promise<Parcel | null> {
+    const around = (la: number, lo: number, meters?: number) => ({ geometry: `${lo},${la}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', ...(meters ? { distance: String(meters), units: 'esriSRUnit_Meter' } : {}) });
+    let at = { lat, lon };
+    let byAddress = false;
+    if (typed) {
+      const points = await this.query(OHIO_ADDRESS_POINTS, { where: `addr_num=${typed.n} AND str_name LIKE '${typed.street}%'`, outFields: 'addr_num', ...around(lat, lon, 800) });
+      const spots = points.map((f) => { const [x, y] = (f.geometry as unknown as { coordinates: number[] }).coordinates; return { lat: y!, lon: x! }; })
+        .sort((a, b) => distanceMeters(lat, lon, a.lat, a.lon) - distanceMeters(lat, lon, b.lat, b.lon));
+      if (spots[0]) {
+        at = spots[0];
+        byAddress = true;
+      }
+    }
+    const fields = { outFields: 'PIN,COUNTY' };
+    const near = (f: ParcelFeature) => { const c = parcelCenter(f.geometry); return distanceMeters(at.lat, at.lon, c.lat, c.lon); };
+    const f = (await this.query(OHIO_PARCELS, { ...fields, ...around(at.lat, at.lon) }))[0]
+      ?? (await this.query(OHIO_PARCELS, { ...fields, ...around(at.lat, at.lon, 25) })).sort((a, b) => near(a) - near(b))[0];
+    if (!f) return null;
+    return {
+      id: String(f.properties.PIN ?? 'unknown'), county: String(f.properties.COUNTY ?? 'ohio').toLowerCase(), geometry: f.geometry,
+      attribution: 'Ohio statewide parcels (ODNR, OGRIP)', ...(byAddress ? { byAddress: true } : {}),
+    };
   }
 }
 
@@ -130,8 +163,9 @@ export class LiveGeocoder implements Geocoder {
    * failure just means fewer suggestions.
    */
   async suggest(q: string, opts: SuggestOptions = {}): Promise<GeocodeHit[]> {
-    const near = opts.near ?? { lat: 41.48, lon: -81.8 };
-    const close = (h: GeocodeHit) => kmBetween(h, near) <= 80;
+    // Kept near the company once it has a yard or a lot. A new company anywhere gets suggestions before either exists.
+    const near = opts.near ?? null;
+    const close = (h: GeocodeHit) => !near || kmBetween(h, near) <= 80;
     const typed = /^\s*(\d+)\s+(.+)$/.exec(q);
     const census = (text: string) => this.search(text).catch(() => [] as GeocodeHit[]);
     // A typed number only goes to Census once the rest looks like a street, so type-ahead doesn't hammer a free service.
@@ -149,8 +183,8 @@ export class LiveGeocoder implements Geocoder {
   }
 
   /** Photon (OpenStreetMap data, free, no key). Nominatim's usage policy forbids type-ahead, so this is the one used. */
-  private async photon(q: string, near: { lat: number; lon: number }): Promise<GeocodeHit[]> {
-    const params = new URLSearchParams({ q, limit: '6', lat: String(near.lat), lon: String(near.lon), lang: 'en' });
+  private async photon(q: string, near: { lat: number; lon: number } | null): Promise<GeocodeHit[]> {
+    const params = new URLSearchParams({ q, limit: '6', lang: 'en', ...(near ? { lat: String(near.lat), lon: String(near.lon) } : {}) });
     try {
       const res = await this.fetchImpl(`https://photon.komoot.io/api/?${params}`, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': 'Flake (flake.216labs.dev)' } });
       if (!res.ok) return [];

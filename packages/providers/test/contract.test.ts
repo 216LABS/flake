@@ -206,6 +206,11 @@ describe('address suggestions', () => {
     ]).suggest('13400 Madison Ave Lakewood');
     expect(hits.map((h) => h.label)).toEqual(['13400 Madison Avenue, Lakewood, OH']);
   });
+  it('a new company with no yard or lot gets suggestions anywhere; after that, only within 80 km', async () => {
+    const columbus = [place({ name: 'Broad Street', street: 'Broad Street', city: 'Columbus', state: 'Ohio' }, [-83.0, 39.96])];
+    expect(await photon(columbus).suggest('Broad St Columbus')).toHaveLength(1);
+    expect(await photon(columbus).suggest('Broad St Columbus', { near: { lat: 41.48, lon: -81.8 } })).toEqual([]);
+  });
   it('leaves out businesses that have no house number', async () => {
     const hits = await photon([
       place({ name: 'Madison Ave Car Wash', street: 'Newman Avenue', city: 'Lakewood', state: 'Ohio' }),

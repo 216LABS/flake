@@ -148,10 +148,11 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
 
   const choose = (s: { label: string; lat: number; lon: number }) => {
     setSuggestions([]);
-    // A different street from the one typed gets the same check as Find (issue 210).
+    // A different street from the one typed is marked in the list (issue 210). Picking it is the check: it's measured,
+    // the typed street is kept, and the saved line says what the map found. No second list to pick from again.
     if (!streetFits(address, s.label)) {
       picked.current = address.trim();
-      setChoices([s]);
+      void measure(s, address);
       return;
     }
     const typed = address;
@@ -308,7 +309,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             <p id="address-state" className="mt-1 min-h-5 text-xs text-muted" data-testid="address-state" aria-live="polite">{busy && !hit ? 'Finding it...' : looking === 'busy' ? 'Looking...' : looking === 'none' ? 'No match yet. Add the city, or press Enter to search.' : ''}</p>
             {suggestions.length ? (
               <ul className="rounded-md border border-line-faint bg-surface shadow-xs" aria-label="Address suggestions">
-                {suggestions.map((s) => <li key={s.label}><button type="button" className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-tint" data-testid="address-suggestion" onClick={() => choose(s)}>{s.label}</button></li>)}
+                {suggestions.map((s) => <li key={s.label}><button type="button" className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-tint" data-testid="address-suggestion" onClick={() => choose(s)}>{s.label}{streetFits(address, s.label) ? null : <span className="ml-2 text-xs text-warn-ink" data-testid="suggestion-differs">different street</span>}</button></li>)}
                 <li className="px-3 py-1 text-xs text-faint">© OpenStreetMap contributors</li>
               </ul>
             ) : null}

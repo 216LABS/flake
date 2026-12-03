@@ -47,3 +47,48 @@ describe('parcel lookup by address', () => {
     expect((await around.parcels.lookup(41.483364, -81.808234, '1474 Rosewood Avenue'))?.byAddress).toBeUndefined();
   });
 });
+
+describe('Ohio outside the county services', () => {
+  // Mentor, Lake County: no county service, so the state's address point, then the statewide parcel under it.
+  const lot = { geometry: box(-81.3353, 41.6975), properties: { PIN: '16C0850000050', COUNTY: 'Lake' } };
+  const nextLot = { geometry: box(-81.3359, 41.6977), properties: { PIN: '16C0840000040', COUNTY: 'Lake' } };
+  function state(answer: (host: string, params: URLSearchParams) => unknown[]) {
+    const asked: { host: string; params: URLSearchParams }[] = [];
+    const fetchImpl = (async (url: string) => {
+      const u = new URL(url);
+      asked.push({ host: u.host, params: u.searchParams });
+      return new Response(JSON.stringify({ features: answer(u.host, u.searchParams) }));
+    }) as unknown as typeof fetch;
+    return { parcels: new LiveParcels(fetchImpl), asked };
+  }
+  const addressPoint = { geometry: { type: 'Point', coordinates: [-81.3351, 41.69755] }, properties: { addr_num: 8500 } };
+
+  it('moves to the address point and takes the parcel it sits in', async () => {
+    const { parcels, asked } = state((host, p) => host === 'maps.ohio.gov' ? [addressPoint] : host === 'gis.ohiodnr.gov' && !p.get('distance') ? [lot] : []);
+    const got = await parcels.lookup(41.698, -81.3351, '8500 Civic Center Blvd, Mentor, OH');
+    expect(got).toMatchObject({ id: '16C0850000050', county: 'lake', byAddress: true });
+    const point = asked.find((a) => a.host === 'maps.ohio.gov')!.params;
+    expect(point.get('where')).toBe("addr_num=8500 AND str_name LIKE 'CIVIC%'");
+    expect(asked.find((a) => a.host === 'gis.ohiodnr.gov')!.params.get('geometry')).toBe('-81.3351,41.69755');
+  });
+
+  it('without an address point: the parcel at the point, else the nearest within 25 m; nothing outside Ohio', async () => {
+    const inside = state((host, p) => host === 'gis.ohiodnr.gov' && !p.get('distance') ? [nextLot] : []);
+    expect(await inside.parcels.lookup(41.6978, -81.3357, '9 Nowhere Rd')).toMatchObject({ id: '16C0840000040' });
+    expect((await inside.parcels.lookup(41.6978, -81.3357))?.byAddress).toBeUndefined();
+    const around = state((host, p) => host === 'gis.ohiodnr.gov' && p.get('distance') ? [nextLot, lot] : []);
+    expect((await around.parcels.lookup(41.6976, -81.3352))?.id).toBe('16C0850000050');
+    const none = state(() => []);
+    expect(await none.parcels.lookup(41.6976, -81.3352)).toBeNull();
+    const chicago = state(() => [lot]);
+    expect(await chicago.parcels.lookup(41.8838, -87.6324)).not.toBeNull(); // the county service still answers
+    const chicagoMiss = state((host) => host === 'gis.ohiodnr.gov' ? [lot] : []);
+    expect(await chicagoMiss.parcels.lookup(41.8838, -87.6324)).toBeNull();
+    expect(chicagoMiss.asked.some((a) => a.host === 'gis.ohiodnr.gov')).toBe(false);
+  });
+
+  it('a state server that fails reads as no parcel', async () => {
+    const fetchImpl = (async (url: string) => (new URL(url).host === 'gis.cuyahogacounty.gov' ? new Response('{"features":[]}') : Promise.reject(new Error('down')))) as unknown as typeof fetch;
+    expect(await new LiveParcels(fetchImpl).lookup(41.698, -81.3351, '8500 Civic Center Blvd')).toBeNull();
+  });
+});

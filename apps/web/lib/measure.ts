@@ -9,8 +9,10 @@ const THIRTY_DAYS = 30 * 86400000;
 async function cachedParcel(lat: number, lon: number, address: string | undefined, lookup: () => Promise<Parcel | null>): Promise<Parcel | null> {
   const key = `parcel:${lat.toFixed(5)},${lon.toFixed(5)}${address ? `:${address.trim().toLowerCase()}` : ''}`;
   const [hit] = await serviceDb().select().from(cached_lookup).where(eq(cached_lookup.key, key));
-  if (hit && Date.now() - Date.parse(hit.fetched_at) < THIRTY_DAYS) return hit.value as Parcel | null;
+  if (hit?.value && Date.now() - Date.parse(hit.fetched_at) < THIRTY_DAYS) return hit.value as Parcel;
   const value = await lookup();
+  // A miss isn't kept: it may be a county server that was down, or one added since.
+  if (!value) return null;
   await serviceDb().insert(cached_lookup).values({ key, value: value as object }).onConflictDoUpdate({ target: cached_lookup.key, set: { value: value as object, fetched_at: new Date().toISOString() } });
   return value;
 }

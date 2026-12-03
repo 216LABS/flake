@@ -120,11 +120,12 @@ test('wizard: the typed street comes first, and a different street is checked be
   const sugg = page.getByTestId('address-suggestion');
   await expect(sugg).toHaveCount(2);
   await expect(sugg.first()).toHaveText('1470 Detroit Rd, Rocky River, OH');
-  await expect(sugg.last()).toHaveText('1470 Detroit Ave, Lakewood, OH');
-  // Picking the other street asks first, then keeps the street the office typed, with the match's city.
+  await expect(sugg.last()).toHaveText('1470 Detroit Ave, Lakewood, OHdifferent street');
+  await expect(sugg.first().getByTestId('suggestion-differs')).toHaveCount(0);
+  // The other street is marked in the list. Picking it measures it at once, keeping the street the office typed with
+  // the match's city, and the saved line says the map found something else.
   await sugg.last().click();
-  await expect(page.getByTestId('address-choices')).toContainText('different street');
-  await page.getByTestId('address-choice').click();
+  await expect(page.getByTestId('address-choices')).toHaveCount(0);
   await expect(page.getByTestId('address-saved')).toContainText('1470 Detroit Rd, Lakewood, OH');
   await expect(page.getByTestId('address-differs')).toBeVisible();
   await expect(page.locator('#label')).toHaveValue('1470 Detroit Rd');
