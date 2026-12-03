@@ -52,7 +52,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
     <>
       {/* No rate in the header during the free season (issues 182, 195): the fee shows on each bill instead. */}
       <PageHeader title="Billing review" subtitle={`${data.selected.name}, ${stormWhen(data.selected.started_at, tz)}.${owner && !inFreeSeason(ctx.tenant.free_season_until, localDay(new Date(), tz)) ? ` Your fee rate: ${(tenantFeeRate(ctx.tenant) * 100).toFixed(1)}%.` : ''}`} actions={<Link className={buttonVariants({ variant: 'outline' })} href="/receivables" data-testid="billing-receivables">Receivables</Link>} />
-      <BillingExplainer stripeReady={Boolean(ctx.tenant.stripe_account_id && ctx.tenant.stripe_charges_enabled)} sending={Boolean(ctx.tenant.outbound_enabled)} />
+      <BillingExplainer stripeReady={Boolean(ctx.tenant.stripe_account_id && ctx.tenant.stripe_charges_enabled)} sending={Boolean(ctx.tenant.outbound_enabled)} paymentsAvailable={payAvailable} />
       {data.missing ? <p className="mb-4 rounded-md bg-warn-tint p-3 text-sm text-warn-ink" data-testid="storm-not-found">That storm wasn't found. It may have been deleted. Showing the newest storm instead.</p> : null}
       <div className="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
       <StormList storms={data.storms.map((s) => ({ id: s.id, name: s.name, when: stormWhen(s.started_at, tz, false), status: s.status ?? 'billed', review: data.counts.get(s.id)?.review ?? 0, waiting_cents: data.counts.get(s.id)?.waiting ?? 0, bills: data.counts.get(s.id)?.bills ?? 0, collect_cents: data.counts.get(s.id)?.collect ?? 0, collect_n: data.counts.get(s.id)?.collect_n ?? 0 }))} selected={data.selected.id} />

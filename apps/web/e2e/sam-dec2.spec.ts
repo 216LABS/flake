@@ -51,6 +51,9 @@ test('new customer: type-ahead address, move the pin, how they pay beside the pr
   const q = await context.newPage();
   await q.goto(url);
   await expect(q.getByTestId('quote-lot-map').locator('[data-testid="map"]')).toBeVisible();
+  await expect(q.getByTestId('quote-lot-map').locator('canvas')).toBeVisible({ timeout: 20000 });
+  await q.waitForTimeout(1500);
+  await q.getByTestId('quote-lot-map').screenshot({ path: test.info().outputPath('quote-lot-map.png') });
   await expect(q.getByTestId('quote-lot-size')).toContainText('sq ft plowed');
   await expect(q.getByTestId('quote-lot-size')).toContainText('120 ft of walks');
   await expect(q.getByTestId('map-legend')).toContainText('Stake');
@@ -74,4 +77,14 @@ test('a lot page measures and saves its walks', async ({ page }) => {
   await expect(page.getByTestId('site-msg')).toHaveText('Saved');
   const [row] = await sql`select walk_lf from site where id = ${s!.id}`;
   expect(Number(row!.walk_lf)).toBe(feet);
+});
+
+test('the billing box uses plain wording about Stripe', async ({ page }) => {
+  await login(page);
+  await page.goto('/billing');
+  await page.evaluate(() => localStorage.removeItem('flake.billingExplainer'));
+  await page.reload();
+  const box = page.getByTestId('billing-explainer');
+  await box.locator('summary').click();
+  await expect(box).not.toContainText('’');
 });

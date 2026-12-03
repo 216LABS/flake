@@ -80,6 +80,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   const [suggestions, setSuggestions] = useState<{ label: string; lat: number; lon: number }[]>([]);
   // Type-ahead state: looking, or looked and found nothing, so the box never sits silent.
   const [looking, setLooking] = useState<'idle' | 'busy' | 'none'>('idle');
+  const [measuring, setMeasuring] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [pinKind, setPinKind] = useState('stake');
   // A company with no routes yet makes its first one right here, so the lot isn't left on none (first-run walk).
@@ -188,6 +189,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
     setError(null);
     setChoices([]);
     setBusy(true);
+    setMeasuring(true);
     try {
       setHit(place);
       setHitText(text);
@@ -202,6 +204,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setMeasuring(false);
     }
   };
 
@@ -324,7 +327,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
                 <p className="mb-2 text-sm" data-testid="address-saved"><b>{tidyAddress(hitText, hit.label.replace(' (mock geocode)', ''))}</b>{streetFits(hitText, hit.label) ? null : <span className="ml-1 text-warn-ink" data-testid="address-differs">(the map found {hit.label.split(',')[0]}, so check the pin)</span>}</p>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge tone="amber" data-testid="estimate-label">Estimate</Badge>
-                  <span data-testid="sqft">{sqft === null ? 'Area unavailable. Draw it or type it.' : `${sqft.toLocaleString()} sq ft`}</span>
+                  <span data-testid="sqft">{measuring ? 'Measuring the lot...' : sqft === null ? 'Area unavailable. Draw it or type it.' : `${sqft.toLocaleString()} sq ft`}</span>
                   {walkLf ? <span data-testid="walk-total">{walkLf.toLocaleString()} ft of walks</span> : null}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">

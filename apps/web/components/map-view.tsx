@@ -92,6 +92,8 @@ export function MapView({ layers, base = 'streets', center, zoom = 17, pins = []
   modeRef.current = mode;
   const cb = useRef({ onPolygon, onWalk, onPin, onPinClick });
   cb.current = { onPolygon, onWalk, onPin, onPinClick };
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
   const fitted = useRef(false);
   // Set on the map's load event. Not isStyleLoaded(): that says no while tiles are still coming in, and the shape was
   // then left undrawn with its total stuck at zero.
@@ -203,10 +205,14 @@ export function MapView({ layers, base = 'streets', center, zoom = 17, pins = []
   /** Shows the whole area, the estimate included, instead of just what's around the pin. */
   const showShape = () => {
     const m = map.current;
-    const pts = shapes.current.rings.flat();
-    if (!m || !loaded.current || pts.length < 3) return;
+    const ring = shapes.current.rings.flat();
+    if (!m || !loaded.current || ring.length < 3) return;
+    // Marked spots stay in view with the area. Room for the drawing bar only while it is showing: on a short map
+    // (the quote's) that space shrank the area to a dot in the middle of the block (issue 276).
+    const pts = [...ring, ...pinsRef.current.map((p) => [p.lon, p.lat])];
     const b = pts.reduce((acc, p) => [Math.min(acc[0], p[0]!), Math.min(acc[1], p[1]!), Math.max(acc[2], p[0]!), Math.max(acc[3], p[1]!)], [Infinity, Infinity, -Infinity, -Infinity]);
-    m.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 30, left: 30, right: 30 }, maxZoom: 19, duration: 0 });
+    const drawing = modeRef.current === 'edit' || modeRef.current === 'walk';
+    m.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: drawing ? { top: 110, bottom: 30, left: 30, right: 30 } : 24, maxZoom: 20, duration: 0 });
   };
 
   const undo = () => {
