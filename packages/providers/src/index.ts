@@ -31,7 +31,7 @@ export { LivePush, MockPush } from './live/push';
 export { LiveEmail } from './live/email';
 export { LiveSms } from './live/sms';
 export { LivePayments } from './live/payments';
-export { LiveFootprints, LiveGeocoder, LiveOsm, LiveParcels, LiveTiles, countyParcels } from './live/geo';
+export { LiveFootprints, LiveGeocoder, LiveOsm, LiveParcels, LiveTiles, countyParcels, parcelCenter } from './live/geo';
 
 /**
  * Production with a missing key must refuse, never fall back to a mock: the mock "succeeds" charges and its

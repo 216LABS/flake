@@ -13,9 +13,6 @@ test('wizard: a parcel-sized area warns and says to check the price', async ({ p
   await login(page);
   await page.goto('/customers/new');
   await page.getByTestId('c-name').fill(`Big lot ${Date.now()}`);
-  // Card and bank aren't offered while payments are off for the company.
-  const billing = await page.locator('#billing option').allTextContents();
-  if (!billing.includes('Card on file')) expect(billing).not.toContain('Bank (ACH) on file');
   await page.getByTestId('next').click();
   await page.getByTestId('address').pressSequentially('1470 Detroit', { delay: 20 });
   await page.getByTestId('address-suggestion').first().click();
@@ -24,6 +21,9 @@ test('wizard: a parcel-sized area warns and says to check the price', async ({ p
   await expect(page.getByTestId('big-area')).toContainText('very big lot');
   await page.getByTestId('next').click();
   await expect(page.getByTestId('price-check')).toContainText('Check this price');
+  // How they pay sits next to how you charge. Card and bank aren't offered while payments are off.
+  const billing = await page.locator('#billing option').allTextContents();
+  if (!billing.some((o) => o.startsWith('Card on file'))) expect(billing.join()).not.toContain('Bank account');
   await expect(page.getByTestId('price-check')).toContainText('120,000 sq ft');
 });
 

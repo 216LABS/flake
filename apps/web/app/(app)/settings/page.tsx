@@ -117,7 +117,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {allowed && tab === 'sms' && !(await available()).sms ? (
         <Card className="max-w-2xl" data-testid="sms-unavailable">
           <h2 className="font-semibold">Text messages</h2>
-          <p className="mt-2 text-sm">Flake doesn&apos;t send texts yet, so there&apos;s nothing to set up here. Drivers open their route from the QR code or the link on the storm board, and you can text that link from your own phone. When texting arrives, this is where you&apos;ll get your number verified.</p>
+          <p className="mt-2 text-sm">Texting isn&apos;t on yet. Drivers open their route from the QR code or link on the storm board.</p>
         </Card>
       ) : null}
       {allowed && tab === 'sms' && (await available()).sms ? (
@@ -142,7 +142,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <Card className="max-w-2xl">
           <h2 className="font-semibold">Export your data</h2>
           <ButtonA className="mt-3" href="/api/settings/export?table=all" download data-testid="export-all">Download all (.zip)</ButtonA>
-          <p className="mt-3 text-sm text-muted">Or one CSV per table. Records are kept 7 years by default because claims can arrive months or years later. Photos and PDFs stay available through their links.</p>
+          <p className="mt-3 text-sm text-muted">Or one CSV per table. Records are kept 7 years.</p>
           <ul className="mt-3 flex flex-wrap gap-2" data-testid="exports">{EXPORTS.map((n) => <li key={n}><ButtonA size="sm" href={`/api/settings/export?table=${n}`} download data-testid={`export-${n}`}>{EXPORT_LABEL[n] ?? n}</ButtonA></li>)}</ul>
         </Card>
       ) : null}
@@ -150,7 +150,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         // Issue 239: plenty of companies keep Jobber or Service Autopilot for lawn work. Winter bills go to the books here.
         <Card className="mt-4 max-w-2xl" data-testid="books-export">
           <h2 className="font-semibold">Winter bills back to your books</h2>
-          <p className="mt-1 text-sm text-muted">Keep Jobber or Service Autopilot for lawn work if you use them; Flake doesn&apos;t sync with either. Your winter bills go to QuickBooks Online with the sync in <Link className={proseLink} href="/settings?tab=accounting">Settings, Accounting</Link>, or as one file you import into QuickBooks (or hand your bookkeeper).</p>
+          <p className="mt-1 text-sm text-muted">Flake doesn&apos;t sync with Jobber or Service Autopilot. Winter bills go to QuickBooks from <Link className={proseLink} href="/settings?tab=accounting">Settings, Accounting</Link>, or as one file to import.</p>
           <form className="mt-3 flex flex-wrap items-end gap-2" action="/api/billing/export.csv" method="get">
             <div><label className="block text-sm font-medium" htmlFor="bx-from">From</label><input id="bx-from" name="from" type="date" required className="min-h-11 rounded-md border border-line bg-surface px-2 text-base" data-testid="books-from" /></div>
             <div><label className="block text-sm font-medium" htmlFor="bx-to">To</label><input id="bx-to" name="to" type="date" required className="min-h-11 rounded-md border border-line bg-surface px-2 text-base" data-testid="books-to" /></div>

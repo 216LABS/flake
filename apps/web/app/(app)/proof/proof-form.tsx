@@ -145,7 +145,7 @@ export function ProofForm({ sites, packets: firstPackets, preselect, tz, inciden
           <div className="mt-2">
             <Label htmlFor="incident">When it happened</Label>
             <Input id="incident" type="datetime-local" value={incident} onChange={(e) => setIncident(e.target.value)} data-testid="proof-incident" />
-            <p className="mt-1 text-xs text-muted">For a slip or damage claim. The packet starts with a plain summary: the last service before and the next after, the weather each hour from the nearest airport station with every freeze marked, the crew&apos;s problem reports, and what the contract covers. It covers 72 hours before to 24 hours after.</p>
+            <p className="mt-1 text-xs text-muted">For a slip or damage claim: visits, photos, hourly weather and the contract, from 72 hours before to 24 hours after.</p>
           </div>
         )}
         {preview ? (

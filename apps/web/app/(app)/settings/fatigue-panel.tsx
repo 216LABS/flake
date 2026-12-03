@@ -12,7 +12,7 @@ export function FatiguePanel({ warn, rest, canEdit }: { warn: number; rest: numb
   return (
     <Card className="mt-4 max-w-xl" data-testid="fatigue-panel">
       <h2 className="font-semibold">Long shifts</h2>
-      <p className="mt-1 text-sm text-muted">Flake counts each driver&apos;s hours from their phone, the same way payroll does. The storm board marks a driver past these limits, you get one alert, and the driver sees a gentle note to take a break. Nothing stops them finishing a stop. These are your limits, not a DOT or CDL hours-of-service check.</p>
+      <p className="mt-1 text-sm text-muted">A driver past these limits is flagged on the storm board and you get an alert. Nothing stops them working. Not a DOT hours check.</p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div><Label htmlFor="fat-warn">Warn after (hours on)</Label><Input id="fat-warn" type="number" inputMode="decimal" className="w-28" value={f.warn} disabled={!canEdit} onChange={(e) => { setF({ ...f, warn: e.target.value }); setMsg(null); }} data-testid="fatigue-warn" /></div>
         <div><Label htmlFor="fat-rest">Rest at least (hours)</Label><Input id="fat-rest" type="number" inputMode="decimal" className="w-28" value={f.rest} disabled={!canEdit} onChange={(e) => { setF({ ...f, rest: e.target.value }); setMsg(null); }} data-testid="fatigue-rest-hours" /></div>

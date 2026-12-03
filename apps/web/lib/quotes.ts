@@ -1,4 +1,4 @@
-import { and, asService, contract, customer, desc, eq, gt, inArray, installment_invoice, isNotNull, lt, ne, notInArray, or, serviceDb, site, sms_consent, sql, tenant, withUser } from '@flake/db';
+import { and, asService, contract, customer, desc, eq, gt, inArray, installment_invoice, isNotNull, lt, ne, notInArray, or, serviceDb, site, site_pin, sms_consent, sql, tenant, withUser } from '@flake/db';
 import { logoUrl } from './logo';
 import { billedBy, paymentText, type PriorBilled } from './scope';
 import { CUSTOMER_CONSENT_TEXT } from '@flake/core/messages';
@@ -101,15 +101,23 @@ export async function priorBilled(c: Pick<typeof contract.$inferSelect, 'id' | '
 export async function getQuote(token: string) {
   const r = await byToken(token);
   const view = async (c: typeof contract.$inferSelect) => ({ id: c.id, season: c.season, services: c.services, salt_pricing: c.salt_pricing, terms_md: c.terms_md, status: c.status, accepted_at: c.accepted_at, accepted_name: c.accepted_name, declined_at: c.declined_at, prior: await priorBilled(c) });
+  // What the customer is buying, on a map: the plowed area, the walks' length and the marked spots. Pin notes stay
+  // with the crew; only what each pin marks is shown.
+  const pins = await serviceDb().select({ site_id: site_pin.site_id, kind: site_pin.kind, lat: site_pin.lat, lon: site_pin.lon }).from(site_pin)
+    .where(and(eq(site_pin.tenant_id, r.tenant.id), inArray(site_pin.site_id, r.lots.map((l) => l.site.id))));
+  const lotView = (s: typeof site.$inferSelect) => ({
+    label: s.label, address: s.address, area_sqft: s.area_confirmed_sqft ?? s.area_estimate_sqft, walk_lf: s.walk_lf, lat: s.lat, lon: s.lon, polygons: s.polygons,
+    pins: pins.filter((p) => p.site_id === s.id && p.lat !== null && p.lon !== null).map((p) => ({ kind: p.kind, lat: p.lat!, lon: p.lon! })),
+  });
   return {
     company: r.tenant.name,
     company_logo: logoUrl(r.tenant),
     // So a customer with a question can reach the company from the quote (customer-and-driver pass, Nov 23).
     company_phone: r.tenant.contact_phone ?? null,
     company_email: r.tenant.contact_email ?? null,
-    lots: await Promise.all([...r.lots].reverse().map(async (l) => ({ site: { label: l.site.label, address: l.site.address, area_sqft: l.site.area_confirmed_sqft ?? l.site.area_estimate_sqft }, contract: await view(l.contract) }))),
+    lots: await Promise.all([...r.lots].reverse().map(async (l) => ({ site: lotView(l.site), contract: await view(l.contract) }))),
     customer: { name: r.customer.name, email: r.customer.email, phone: r.customer.phone_e164, billing_mode: r.customer.billing_mode },
-    site: { label: r.site.label, address: r.site.address, area_sqft: r.site.area_confirmed_sqft ?? r.site.area_estimate_sqft },
+    site: lotView(r.site),
     contract: { id: r.contract.id, season: r.contract.season, services: r.contract.services, salt_pricing: r.contract.salt_pricing, terms_md: r.contract.terms_md, status: r.contract.status, accepted_at: r.contract.accepted_at, accepted_name: r.contract.accepted_name, declined_at: r.contract.declined_at },
     consent_text: CUSTOMER_CONSENT_TEXT(r.tenant.name),
     payments_ready: Boolean(r.tenant.stripe_account_id && r.tenant.stripe_charges_enabled),

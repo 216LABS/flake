@@ -179,7 +179,7 @@ test('roles: dispatchers run storms but not settings, viewers only look, nobody 
   await expect(viewerPage.getByTestId('customer-edit')).toHaveCount(0);
   await viewerPage.goto(`/sites/${someCustomer!.site_id}`);
   await expect(viewerPage.getByTestId('site-save')).toBeHidden();
-  await expect(viewerPage.getByRole('button', { name: 'Draw / edit area' })).toBeHidden();
+  await expect(viewerPage.getByRole('button', { name: 'Edit area' })).toBeHidden();
   expect((await page.request.post(`/api/storms/${stormId}/close`, { data: { force: true } })).ok()).toBe(true);
   await viewerPage.goto(`/billing?storm=${stormId}`);
   await expect(viewerPage.getByTestId('view-only-note')).toBeVisible();
@@ -259,7 +259,7 @@ test('a multi-site customer: add a second site, fix their details, send a renewa
   await page.getByTestId('add-site').click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(`Add a site for ${name}`);
   await page.getByTestId('address').fill('100 Second Lot Rd, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   for (let i = 0; i < 3; i++) await page.getByTestId('next').click();
   await page.getByTestId('next').click();

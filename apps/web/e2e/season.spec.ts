@@ -39,14 +39,14 @@ interface NewCustomer { name: string; email: string; billing: string; address: s
 async function addCustomer(page: Page, c: NewCustomer) {
   await page.goto('/customers/new');
   await page.getByTestId('c-name').fill(c.name);
-  await page.getByLabel('Billing').selectOption(c.billing);
   await page.getByTestId('c-email').fill(c.email);
   await page.getByTestId('next').click();
   await page.getByTestId('address').fill(c.address);
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   await page.getByTestId('next').click();
   await page.getByTestId('pricing-type').selectOption(c.pricing);
+  await page.getByLabel('How they pay').selectOption(c.billing);
   if (c.price) await page.getByTestId('price').fill(c.price);
   await page.getByTestId('next').click();
   await page.getByTestId('next').click(); // no pins

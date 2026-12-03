@@ -78,7 +78,7 @@ export function AccountingPanel({ owner, note }: { owner: boolean; note: string 
       {note && NOTE[note] ? <p className={`rounded-md p-3 text-sm ${note === 'connected' ? 'bg-ok-tint text-ok-ink' : 'bg-warn-tint text-warn-ink'}`} role="status" data-testid="qbo-note">{NOTE[note]}</p> : null}
       <Card>
         <h2 className="font-semibold">QuickBooks Online</h2>
-        <p className="mt-1 text-sm text-ink-2">Approved bills and seasonal installments go to QuickBooks as invoices. Payments recorded in QuickBooks mark them paid here. Card payments taken through Flake are posted there. An invoice changed in QuickBooks is never overwritten; it shows below instead.</p>
+        <p className="mt-1 text-sm text-ink-2">Approved bills go to QuickBooks as invoices, and payments recorded there mark them paid here.</p>
         <p className="mt-2 text-sm">
           Status: <Badge tone={on ? 'green' : data.connection?.status === 'error' ? 'red' : 'gray'} data-testid="qbo-status">{on ? 'Connected' : data.connection?.status === 'error' ? 'Needs reconnecting' : 'Not connected'}</Badge>
           {data.mock ? <span className="ml-2 text-xs text-muted">(test company)</span> : null}

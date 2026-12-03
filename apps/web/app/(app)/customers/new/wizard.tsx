@@ -69,6 +69,8 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   const [pricingType, setPricingType] = useState<PricingType>('per_push');
   const [trigger, setTrigger] = useState(2);
   const [withSalt, setWithSalt] = useState(false);
+  // Blank means the rate card's salt price; typed, this customer's own.
+  const [saltPrice, setSaltPrice] = useState('');
   const [price, setPrice] = useState('');
   // A price the office typed stays put when the lot size changes; picking another pricing type suggests again (issue 19).
   const [priceTyped, setPriceTyped] = useState(false);
@@ -76,6 +78,8 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   const [season, setSeason] = useState(() => quotingSeason());
   const [pins, setPins] = useState<{ kind: string; lat: number; lon: number; note: string; file?: File }[]>([]);
   const [suggestions, setSuggestions] = useState<{ label: string; lat: number; lon: number }[]>([]);
+  // Type-ahead state: looking, or looked and found nothing, so the box never sits silent.
+  const [looking, setLooking] = useState<'idle' | 'busy' | 'none'>('idle');
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [pinKind, setPinKind] = useState('stake');
   // A company with no routes yet makes its first one right here, so the lot isn't left on none (first-run walk).
@@ -109,7 +113,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   // A whole parcel (building, lawn and all) can read as a huge lot and a huge suggested price (STAR, Dec 2: $820 a push).
   const fromParcel = estimate?.method === 'parcel_ratio' && sqft === estimate.sqft;
   const bigArea = sqft !== null && sqft > BIG_AREA_SQFT
-    ? `${sqft.toLocaleString()} sq ft is a very big lot${fromParcel ? ', and it comes from the whole parcel, building and grass included' : ''}. Draw just the paved area, or type it, so the suggested price fits.`
+    ? `${sqft.toLocaleString()} sq ft is a very big lot${fromParcel ? ', probably the whole parcel with the building and grass' : ''}. Draw just the paved area so the price fits.`
     : null;
   const suggestion = useMemo(() => suggestPrice({ sqft: sqft ?? 0, walks_lf: walkLf }, rateCard), [sqft, walkLf, rateCard]);
   const suggested = pricingType === 'per_event' ? suggestion.per_event_cents : pricingType === 'seasonal' ? suggestion.seasonal_cents : pricingType === 'hourly' ? 12000 : suggestion.per_push_cents;
@@ -117,20 +121,24 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
     if (!priceTyped) setPrice((suggested / 100).toFixed(2));
   }, [suggested, priceTyped]);
 
-  // Type-ahead, after a pause in typing. Stale answers are dropped, and a miss just leaves the Find button.
+  // Suggestions while typing, after a short pause. Stale answers are dropped. Enter runs a full search.
   const picked = useRef<string | null>(null);
   useEffect(() => {
     const q = address.trim();
     if (q.length < 3 || q === picked.current) {
       setSuggestions([]);
+      setLooking('idle');
       return;
     }
     let stale = false;
+    setLooking('busy');
     const timer = setTimeout(async () => {
       const out = await api<{ hits: { label: string; lat: number; lon: number }[] }>('/api/sites/suggest', { body: { q } }).catch(() => ({ hits: [] }));
+      if (stale || picked.current === q) return;
       // Suggestions on the street that was typed come first (issue 210).
-      if (!stale) setSuggestions([...out.hits.filter((h) => streetFits(q, h.label)), ...out.hits.filter((h) => !streetFits(q, h.label))]);
-    }, 300);
+      setSuggestions([...out.hits.filter((h) => streetFits(q, h.label)), ...out.hits.filter((h) => !streetFits(q, h.label))]);
+      setLooking(out.hits.length ? 'idle' : 'none');
+    }, 250);
     return () => {
       stale = true;
       clearTimeout(timer);
@@ -154,6 +162,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
   const find = async () => {
     setError(null);
     setSuggestions([]);
+    setLooking('idle');
     picked.current = address.trim();
     setBusy(true);
     try {
@@ -170,7 +179,12 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
     }
   };
 
-  const measure = async (place: { label: string; lat: number; lon: number }, text: string) => {
+  /**
+   * Sizes the lot. With the address, the county finds the parcel at it and the point moves onto that lot: a geocoded
+   * point can sit on the street in front of a neighbor (1474 Rosewood Ave picked the house across the street). Moved by
+   * hand (`byHand`), the parcel under the new point is used.
+   */
+  const measure = async (place: { label: string; lat: number; lon: number }, text: string, byHand = false) => {
     setError(null);
     setChoices([]);
     setBusy(true);
@@ -179,7 +193,8 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
       setHitText(text);
       if (!label) setLabel(tidyAddress(text, place.label.replace(' (mock geocode)', '')).split(',')[0]!);
       const landUse = c.kind === 'residential' ? 'residential' : 'commercial';
-      const m = await api('/api/sites/measure', { body: { lat: place.lat, lon: place.lon, land_use: landUse } });
+      const m = await api('/api/sites/measure', { body: { lat: place.lat, lon: place.lon, land_use: landUse, ...(byHand ? {} : { address: tidyAddress(text, place.label.replace(' (mock geocode)', '')) }) } });
+      if (m.point) setHit({ ...place, lat: m.point.lat, lon: m.point.lon });
       setEstimate({ sqft: m.estimateSqft, method: m.method, attribution: m.attribution, parcel_id: m.parcel?.id, county: m.parcel?.county });
       setPolygon(m.suggestedPolygon);
       setSqft(m.estimateSqft);
@@ -234,7 +249,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
         { service: 'plow', trigger_in: trigger, pricing: pricingBody() },
         ...(withSalt ? [{ service: 'salt', trigger_in: null }] : []),
       ];
-      const out = await api('/api/quotes', { body: { site_id: siteId, season, services, salt_pricing: withSalt ? { unit: 'bag50lb', amount_cents: suggestion.salt_bag_cents } : null, send } });
+      const out = await api('/api/quotes', { body: { site_id: siteId, season, services, salt_pricing: withSalt ? { unit: 'bag50lb', amount_cents: saltPrice ? dollarsToCents(saltPrice) : suggestion.salt_bag_cents } : null, send } });
       setEmailed(send && Boolean(out.emailed && c.email));
       setSendingOff(send && Boolean(out.sending_off));
       setLots(out.lots ?? 1);
@@ -251,7 +266,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
     return (
       <Card className="mx-auto max-w-xl" data-testid="quote-sent">
         <h1 className="text-3xl font-semibold tracking-tight">Quote ready</h1>
-        <p className="mt-1 text-sm text-muted" data-testid="quote-note">{emailed ? 'We are emailing the customer this link. You can also share it directly.' : sendingOff ? 'Flake is not sending email or texts for your company yet, so nothing went out. Share this link with the customer.' : 'Nothing was emailed, so share this link with the customer.'}</p>
+        <p className="mt-1 text-sm text-muted" data-testid="quote-note">{emailed ? 'Emailed. You can also share the link.' : sendingOff ? 'Flake is not sending for your company yet, so nothing went out. Share this link.' : 'Share this link with the customer.'}</p>
         {photoNote ? <p className="mt-1 text-sm text-warn-ink">{photoNote}</p> : null}
         {lots > 1 ? <p className="mt-1 text-sm" data-testid="quote-lots">This is the same link as their other quote{lots > 2 ? 's' : ''} waiting for a signature. It now covers all {lots} properties, and one signature accepts them all.</p> : null}
         <Input readOnly className="mt-3" value={quoteUrl} data-testid="quote-url" onFocus={(e) => e.currentTarget.select()} />
@@ -265,7 +280,8 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
 
   const customerIssue = customerProblem(c);
   const priceIssue = pricingType === 'per_inch_tier' ? null : quoteProblem(price, trigger);
-  const canNext = [!customerIssue, Boolean(hit), !priceIssue, true, true][step] ?? true;
+  const saltIssue = withSalt && saltPrice !== '' && !(Number(saltPrice) > 0 && Number(saltPrice) <= 10000) ? 'Salt price must be more than $0.' : null;
+  const canNext = [!customerIssue, Boolean(hit), !priceIssue && !saltIssue, true, true][step] ?? true;
   return (
     <>
       <PageHeader title={existing ? `Add a site for ${existing.name}` : 'New customer'} subtitle={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`} />
@@ -276,9 +292,6 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             <div className="sm:col-span-2"><Label htmlFor="name">Name</Label><Input id="name" data-testid="c-name" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></div>
             {twin ? <p className="text-sm text-warn-ink sm:col-span-2" data-testid="customer-twin">You already have a customer named {twin.name}. <Link className={proseLink} href={`/customers/new?customer=${twin.id}`}>Add this lot to them</Link>, or keep going to make a second customer.</p> : null}
             <Segmented label="Kind" name="kind" testId="kind" value={c.kind as 'commercial' | 'residential' | 'hoa'} options={[['commercial', 'Commercial'], ['residential', 'Residential'], ['hoa', 'HOA']] as const} onChange={(kind) => setC({ ...c, kind })} />
-            <div><Label htmlFor="billing">Billing</Label>
-              <Select id="billing" value={c.billing_mode} onChange={(e) => setC({ ...c, billing_mode: e.target.value })}>{/* Card and bank only once payments exist (STAR, Dec 2). */}{paymentsReady ? <><option value="card_on_file">Card on file</option><option value="ach_on_file">Bank (ACH) on file</option></> : null}<option value="invoice_net30">Net-30 invoice</option><option value="manual">Manual</option></Select>
-            </div>
             <div><Label htmlFor="contact">Contact name</Label><Input id="contact" value={c.contact_name} onChange={(e) => setC({ ...c, contact_name: e.target.value })} /></div>
             <div><Label htmlFor="email">Email</Label><Input id="email" type="email" data-testid="c-email" value={c.email} onChange={(e) => setC({ ...c, email: e.target.value })} /></div>
             <div><Label htmlFor="phone">Mobile</Label><Input id="phone" type="tel" autoComplete="off" placeholder="216-555-0123" value={c.phone_e164} onChange={(e) => setC({ ...c, phone_e164: e.target.value })} /></div>
@@ -288,38 +301,39 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
         {step === 1 ? (
           <div>
             <Label htmlFor="address">Address</Label>
-            <div className="flex gap-2"><Input id="address" data-testid="address" value={address} placeholder="14701 Detroit Ave, Lakewood, OH" onChange={(e) => { setAddress(e.target.value); setChoices([]); }} onKeyDown={(e) => e.key === 'Enter' && void find()} autoComplete="off" /><Button disabled={busy || address.trim().length < 3} data-testid="find" onClick={() => void find()}>Find</Button></div>
+            <Input id="address" data-testid="address" value={address} placeholder="Start typing: 14701 Detroit Ave, Lakewood" onChange={(e) => { setAddress(e.target.value); setChoices([]); }} onKeyDown={(e) => e.key === 'Enter' && address.trim().length >= 3 && void find()} autoComplete="off" aria-describedby="address-state" />
+            <p id="address-state" className="mt-1 min-h-5 text-xs text-muted" data-testid="address-state" aria-live="polite">{busy && !hit ? 'Finding it...' : looking === 'busy' ? 'Looking...' : looking === 'none' ? 'No match yet. Add the city, or press Enter to search.' : ''}</p>
             {suggestions.length ? (
-              <ul className="mt-1 rounded-md border border-line-faint bg-surface shadow-xs" aria-label="Address suggestions">
+              <ul className="rounded-md border border-line-faint bg-surface shadow-xs" aria-label="Address suggestions">
                 {suggestions.map((s) => <li key={s.label}><button type="button" className="block min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-tint" data-testid="address-suggestion" onClick={() => choose(s)}>{s.label}</button></li>)}
-                <li className="px-3 py-1 text-xs text-faint">Suggestions © OpenStreetMap contributors</li>
+                <li className="px-3 py-1 text-xs text-faint">© OpenStreetMap contributors</li>
               </ul>
             ) : null}
             {choices.length ? (
               <div className="mt-2 rounded-md border border-warn-line bg-warn-tint p-3 text-sm" data-testid="address-choices">
-                <p className="font-medium text-warn-ink">{choices.length === 1 ? 'We found a different street than you typed. Is this the place?' : 'We found more than one match. Which is the place?'}</p>
+                <p className="font-medium text-warn-ink">{choices.length === 1 ? 'That found a different street. Is this the place?' : 'Which one?'}</p>
                 <ul className="mt-2 space-y-1">
                   {choices.map((s) => <li key={s.label}><button type="button" className="block min-h-11 w-full rounded-sm bg-surface px-3 py-2 text-left hover:bg-tint" data-testid="address-choice" onClick={() => void measure(s, address)}>{s.label}</button></li>)}
                 </ul>
-                <p className="mt-2 text-xs text-muted">None of these? Fix the street name or add the city and ZIP, then Find again.</p>
+                <p className="mt-2 text-xs text-muted">None of these? Fix the street or add the city.</p>
               </div>
             ) : null}
             {hit ? (
               <div className="mt-3">
                 {lotTwin && lotTwin.customer_id !== existing?.id ? <p className="mb-2 rounded-md bg-warn-tint p-2 text-sm text-warn-ink" data-testid="lot-twin">You already have {lotTwin.customer}&apos;s {lotTwin.label} at {lotTwin.address}. <Link className={proseLink} href={`/customers/${lotTwin.customer_id}`}>Open it instead</Link>, or keep going if this is a different lot.</p> : null}
-                <p className="mb-2 text-sm" data-testid="address-saved">Address on file: <b>{tidyAddress(hitText, hit.label.replace(' (mock geocode)', ''))}</b>{streetFits(hitText, hit.label) ? null : <span className="ml-1 text-warn-ink" data-testid="address-differs">(the map found {hit.label.split(',')[0]}, so check the point on the map)</span>}</p>
+                <p className="mb-2 text-sm" data-testid="address-saved"><b>{tidyAddress(hitText, hit.label.replace(' (mock geocode)', ''))}</b>{streetFits(hitText, hit.label) ? null : <span className="ml-1 text-warn-ink" data-testid="address-differs">(the map found {hit.label.split(',')[0]}, so check the pin)</span>}</p>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <Badge tone="amber" data-testid="estimate-label">Estimate, drag to adjust</Badge>
+                  <Badge tone="amber" data-testid="estimate-label">Estimate</Badge>
                   <span data-testid="sqft">{sqft === null ? 'Area unavailable. Draw it or type it.' : `${sqft.toLocaleString()} sq ft`}</span>
-                  {estimate?.method === 'osm_parking' ? <span className="text-faint">from mapped parking</span> : null}
-                  {estimate?.method === 'parcel_ratio' ? <span className="text-faint">from parcel size</span> : null}
+                  {walkLf ? <span data-testid="walk-total">{walkLf.toLocaleString()} ft of walks</span> : null}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" variant={mapMode === 'edit' ? 'accent' : 'outline'} onClick={() => setMapMode(mapMode === 'edit' ? 'view' : 'edit')}>Draw / edit area</Button>
-                  <Button size="sm" variant="outline" onClick={() => { setPolygon(null); setSqft(null); setMapMode('edit'); }}>Clear</Button>
-                  <Button size="sm" variant={mapMode === 'walk' ? 'accent' : 'outline'} onClick={() => setMapMode(mapMode === 'walk' ? 'view' : 'walk')}>Measure walks</Button>
+                  <Button size="sm" variant={mapMode === 'edit' ? 'accent' : 'outline'} data-testid="edit-area" onClick={() => setMapMode(mapMode === 'edit' ? 'view' : 'edit')}>Edit area</Button>
+                  <Button size="sm" variant={mapMode === 'walk' ? 'accent' : 'outline'} data-testid="measure-walks" onClick={() => setMapMode(mapMode === 'walk' ? 'view' : 'walk')}>Measure walks</Button>
+                  <Button size="sm" variant={mapMode === 'pin' ? 'accent' : 'ghost'} data-testid="move-pin" onClick={() => setMapMode(mapMode === 'pin' ? 'view' : 'pin')}>Wrong lot? Move the pin</Button>
                 </div>
-                <div className="mt-2"><MapView layers={layers} base="satellite" center={{ lat: hit.lat, lon: hit.lon }} zoom={18} polygon={polygon} mode={mapMode} onPolygon={(p, a) => { setPolygon(p); setSqft(a); }} onWalk={setWalkLf} /></div>
+                {mapMode === 'pin' ? <p className="mt-2 text-sm font-medium" data-testid="move-pin-note">Tap the right lot on the map.</p> : null}
+                <div className="mt-2"><MapView layers={layers} base="satellite" center={{ lat: hit.lat, lon: hit.lon }} zoom={18} className="h-80 pointer-coarse:h-96" polygon={polygon} mode={mapMode} pins={[{ id: 'lot', lat: hit.lat, lon: hit.lon, color: '#dc2626' }]} onPolygon={(p, a) => { setPolygon(p); setSqft(a); }} onWalk={setWalkLf} onDone={() => setMapMode('view')} onPin={(lat, lon) => { setMapMode('view'); void measure({ ...hit, lat, lon }, hitText, true); }} /></div>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   <div><Label htmlFor="area">Area (sq ft)</Label><Input id="area" type="number" value={sqft ?? ''} onChange={(e) => setSqft(e.target.value ? Number(e.target.value) : null)} /></div>
                   <div><Label htmlFor="walks">Walks (ft)</Label><Input id="walks" type="number" value={walkLf || ''} onChange={(e) => setWalkLf(Number(e.target.value))} /></div>
@@ -335,31 +349,41 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
         ) : null}
         {step === 2 ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label htmlFor="ptype">Pricing</Label>
+            <div><Label htmlFor="ptype">How you charge</Label>
               <Select id="ptype" data-testid="pricing-type" value={pricingType} onChange={(e) => { setPricingType(e.target.value as PricingType); setPriceTyped(false); }}>
                 <option value="per_push">Per push</option><option value="per_inch_tier">Per inch tiers</option><option value="per_event">Per event</option><option value="seasonal">Seasonal (5 installments)</option><option value="hourly">Hourly</option>
               </Select>
             </div>
+            {existing ? null : (
+              <div><Label htmlFor="billing">How they pay</Label>
+                {/* Card and bank only once payments exist (STAR, Dec 2). */}
+                <Select id="billing" value={c.billing_mode} onChange={(e) => setC({ ...c, billing_mode: e.target.value })} aria-describedby="billing-hint">{paymentsReady ? <><option value="card_on_file">Card on file, charged after each storm</option><option value="ach_on_file">Bank account on file, charged after each storm</option></> : null}<option value="invoice_net30">Invoice, due in 30 days</option><option value="manual">You bill them yourself</option></Select>
+                <p id="billing-hint" className="mt-1 text-xs text-muted" data-testid="billing-hint">{c.billing_mode === 'invoice_net30' ? (paymentsReady ? 'Flake sends the invoice after each storm, due in 30 days, with a pay link.' : 'Flake makes the bill after each storm, due in 30 days. You send it.') : c.billing_mode === 'manual' ? 'Flake keeps the record. You bill and collect your own way.' : null}</p>
+              </div>
+            )}
             {pricingType === 'per_inch_tier' ? (
               <div><Label>Tiers from your rate card</Label>
                 <ul className="text-sm">{suggestion.tiers.map((t) => <li key={String(t.up_to_in)}>{t.up_to_in ? `Up to ${t.up_to_in}"` : 'Over that'}: {money(t.amount_cents)}</li>)}</ul>
               </div>
             ) : (
-              <div><Label htmlFor="price">{pricingType === 'seasonal' ? 'Season total ($), billed in 5 monthly installments.' : 'Price ($).'} Suggested from your rate card, editable.</Label><Input id="price" data-testid="price" type="number" step="0.01" min="0.01" max="100000" value={price} onChange={(e) => { setPriceTyped(true); setPrice(e.target.value); }} aria-describedby="price-check" /><p id="price-check" className={bigArea && !priceTyped ? 'mt-1 text-xs text-warn-ink' : 'mt-1 text-xs text-muted'} data-testid="price-check">{bigArea && !priceTyped ? `Check this price: it comes from ${sqft!.toLocaleString()} sq ft, which looks too big for the paved area.` : 'Check this price. It comes from your rate card, which starts with placeholder numbers until you set your own in Settings.'}</p></div>
+              <div><Label htmlFor="price">{pricingType === 'seasonal' ? 'Season total ($)' : pricingType === 'hourly' ? 'Per hour ($)' : 'Price ($)'}</Label><Input id="price" data-testid="price" type="number" step="0.01" min="0.01" max="100000" value={price} onChange={(e) => { setPriceTyped(true); setPrice(e.target.value); }} aria-describedby="price-check" /><p id="price-check" className={bigArea && !priceTyped ? 'mt-1 text-xs text-warn-ink' : 'mt-1 text-xs text-muted'} data-testid="price-check">{priceTyped ? '' : bigArea ? `Check this price: it comes from ${sqft!.toLocaleString()} sq ft, which looks too big for the paved area.` : 'From your rate card. Check it fits.'}</p></div>
             )}
             <div>
-              <Label htmlFor="trigger">Trigger depth (in)</Label>
+              <Label htmlFor="trigger">Trigger (inches)</Label>
               <Input id="trigger" type="number" min={0} max={48} step="0.5" value={trigger} onChange={(e) => setTrigger(Math.min(48, Math.max(0, Number(e.target.value))))} aria-describedby="trigger-hint" />
-              <p id="trigger-hint" className={trigger === 0 ? 'mt-1 text-xs text-warn-ink' : 'mt-1 text-xs text-muted'} data-testid="trigger-hint">{trigger === 0 ? `Zero tolerance: any measurable snow starts service${pricingType === 'seasonal' ? '' : ', so every dusting is billable'}.` : 'Set 0 for zero tolerance, any measurable snow.'}</p>
+              <p id="trigger-hint" className={trigger === 0 ? 'mt-1 text-xs text-warn-ink' : 'mt-1 text-xs text-muted'} data-testid="trigger-hint">{trigger === 0 ? `Zero tolerance: any measurable snow starts service${pricingType === 'seasonal' ? '' : ', so every dusting is billable'}.` : '0 means any snow.'}</p>
             </div>
             <div><Label htmlFor="season">Season</Label><Select id="season" value={season} onChange={(e) => setSeason(e.target.value)}>{[...new Set([season, ...quotableSeasons()])].sort().map((x) => <option key={x} value={x}>{x}</option>)}</Select></div>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={withSalt} onChange={(e) => setWithSalt(e.target.checked)} /> Salt, {money(suggestion.salt_bag_cents)} per 50 lb bag</label>
-            {priceIssue ? <p className="text-sm text-danger sm:col-span-2" data-testid="price-problem">{priceIssue}</p> : null}
+            <div className="sm:col-span-2">
+              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={withSalt} onChange={(e) => setWithSalt(e.target.checked)} data-testid="with-salt" /> Salt too</label>
+              {withSalt ? <div className="mt-1 max-w-56"><Label htmlFor="salt-price">Salt, per 50 lb bag ($)</Label><Input id="salt-price" data-testid="salt-price" type="number" step="0.01" min="0.01" max="10000" placeholder={(suggestion.salt_bag_cents / 100).toFixed(2)} value={saltPrice || (suggestion.salt_bag_cents / 100).toFixed(2)} onChange={(e) => setSaltPrice(e.target.value)} /></div> : null}
+            </div>
+            {priceIssue || saltIssue ? <p className="text-sm text-danger sm:col-span-2" data-testid="price-problem">{priceIssue ?? saltIssue}</p> : null}
           </div>
         ) : null}
         {step === 3 ? (
           <div>
-            <p className="mb-2 text-sm text-muted">Optional. Pick a type, then tap the map to drop a pin drivers will see.</p>
+            <p className="mb-2 text-sm text-muted">Optional. Pick a type, then tap the map.</p>
             <div className="mb-2 flex flex-wrap gap-2">
               {PIN_KINDS.map((k) => <Button key={k} size="sm" variant={pinKind === k ? 'accent' : 'outline'} onClick={() => setPinKind(k)}>{PIN_WORD[k] ?? k}</Button>)}
               <Button size="sm" variant="outline" data-testid="add-pin" onClick={() => hit && setPins([...pins, { kind: pinKind, lat: hit.lat, lon: hit.lon, note: '' }])}>Add at center</Button>
@@ -382,15 +406,15 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             ) : routeId ? (
               <div><Label htmlFor="pos">Position (blank for last)</Label><Input id="pos" type="number" min={1} value={position} onChange={(e) => setPosition(e.target.value)} /></div>
             ) : null}
-            <p className="text-xs text-muted sm:col-span-2">A storm sends each route to one truck. A lot on no route is left out of storms until you add it on the Routes page.</p>
+            {routeId === '' ? <p className="text-xs text-warn-ink sm:col-span-2" data-testid="no-route-note">A lot on no route is left out of storms.</p> : null}
           </div>
         ) : null}
         {step === 5 ? (
           <div className="text-sm">
             <p><b>{c.name}</b>, {label || address}</p>
             <p>{sqft ? `${sqft.toLocaleString()} sq ft` : 'Area not set'}{walkLf ? `, ${walkLf} ft of walks` : ''}</p>
-            <p>{pricingLabel(pricingType)}{pricingType !== 'per_inch_tier' ? `: $${price}` : ''}, {trigger === 0 ? 'zero tolerance' : <>{trigger}&quot; trigger</>}{withSalt ? ', plus salt' : ''}</p>
-            <p className="mt-2 text-muted" data-testid="quote-send-note">{sendingOn ? <>Sending goes to {c.email || 'no email yet, so you will get a link to share'}.</> : 'Flake isn’t sending for your company yet, so nothing goes out: you get the quote’s link to text or email the customer yourself.'} The customer sees the scope, price and terms, and signs.{paymentsReady ? ' They can put a card or bank account on file.' : ' Payments are not connected yet, so they pay the way you set under How customers pay you.'}</p>
+            <p>{pricingLabel(pricingType)}{pricingType !== 'per_inch_tier' ? `: $${price}` : ''}, {trigger === 0 ? 'zero tolerance' : <>{trigger}&quot; trigger</>}{withSalt ? `, salt $${saltPrice || (suggestion.salt_bag_cents / 100).toFixed(2)} a bag` : ''}</p>
+            <p className="mt-2 text-muted" data-testid="quote-send-note">{!sendingOn ? 'Flake isn’t sending for your company yet, so you get a link to share.' : c.email ? <>Goes to {c.email}.</> : 'No email, so you get a link to share.'}</p>
           </div>
         ) : null}
         {error ? <p className="mt-3 text-sm text-danger" role="alert">{error}</p> : null}

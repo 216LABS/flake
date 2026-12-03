@@ -30,7 +30,7 @@ export function SaltPolicyCard({ surcharge, ration, today, owner, canEdit }: { s
       <div className="mt-2 grid gap-6 lg:grid-cols-2">
         <section>
           <h3 className="text-sm font-semibold">Surcharge</h3>
-          <p className="mt-1 text-sm text-muted">Adds a &quot;Salt surcharge&quot; line to bills, priced from the salt your drivers recorded on each visit. Only bills drafted from now on: approved and sent bills don&apos;t change, and nobody is told unless you tell them.</p>
+          <p className="mt-1 text-sm text-muted">Adds a Salt surcharge line to new bills, from the salt drivers recorded. Bills already approved don&apos;t change.</p>
           {surcharge ? <p className="mt-2 text-sm font-medium" data-testid="surcharge-now">On: {money(surcharge.amount_cents)} {PER[surcharge.per]} from {surcharge.from}{surcharge.until ? ` to ${surcharge.until}` : ''}.</p> : <p className="mt-2 text-sm text-muted" data-testid="surcharge-now">Off.</p>}
           {owner ? (
             <div className="mt-2 grid gap-2 sm:grid-cols-4">
@@ -47,7 +47,7 @@ export function SaltPolicyCard({ surcharge, ration, today, owner, canEdit }: { s
         </section>
         <section>
           <h3 className="text-sm font-semibold">Rationing</h3>
-          <p className="mt-1 text-sm text-muted">On a short allocation, drivers salt each lot&apos;s priority areas only (entrances, hills, walks and accessible spaces, set on each lot&apos;s page) and use about half their usual amount. Proof packets record that rationing was your policy. You can also turn it on for one storm from its board.</p>
+          <p className="mt-1 text-sm text-muted">When salt is short, drivers salt only each lot&apos;s priority areas, at about half the usual amount.</p>
           <p className="mt-2 text-sm font-medium" data-testid="ration-now">{ration.on ? `On for every storm${ration.since ? ` since ${new Date(ration.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}.` : 'Off.'}</p>
           {canEdit ? <Button size="sm" className="mt-2" variant={ration.on ? 'outline' : 'accent'} data-testid="ration-toggle" onClick={() => run(() => api('/api/salt/policy', { method: 'PUT', body: { action: 'ration', on: !ration.on } }), ration.on ? 'Rationing off.' : 'Rationing on for every storm.')}>{ration.on ? 'Turn rationing off' : 'Ration salt on every storm'}</Button> : null}
         </section>

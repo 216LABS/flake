@@ -24,7 +24,7 @@ export const POST = route(async (req) => {
   const season = quotingSeason(new Date(), ctx.tenant.timezone);
   const card = (Object.keys(ctx.tenant.rate_card as object).length ? ctx.tenant.rate_card : DEFAULT_RATE_CARD) as RateCard;
   const trigger = await defaultTrigger(ctx.tenantId);
-  const lots = await asUser(ctx, (tx) => tx.select({ id: site.id, label: site.label, lat: site.lat, lon: site.lon, kind: customer.kind, customer_id: site.customer_id, customer: customer.name, sqft: sql<number | null>`coalesce(${site.area_confirmed_sqft}, ${site.area_estimate_sqft})` })
+  const lots = await asUser(ctx, (tx) => tx.select({ id: site.id, label: site.label, address: site.address, lat: site.lat, lon: site.lon, kind: customer.kind, customer_id: site.customer_id, customer: customer.name, sqft: sql<number | null>`coalesce(${site.area_confirmed_sqft}, ${site.area_estimate_sqft})` })
     .from(site).innerJoin(customer, eq(customer.id, site.customer_id))
     .where(and(inArray(site.id, site_ids), eq(site.active, true), sql`not exists (select 1 from contract k where k.site_id = ${site.id} and k.season = ${season} and k.status in ('draft', 'sent', 'accepted'))`)));
   // A lot never measured (an imported list) would price at 0 sq ft, which is the minimum for every lot however big.
@@ -35,7 +35,7 @@ export const POST = route(async (req) => {
   for (let i = 0; i < todo.length; i += 4) {
     await Promise.all(todo.slice(i, i + 4).map(async (l) => {
       const sqft = await Promise.race([
-        measureSite(Number(l.lat), Number(l.lon), l.kind === 'residential' ? 'residential' : 'commercial').then((m) => m.estimateSqft ?? null).catch(() => null),
+        measureSite(Number(l.lat), Number(l.lon), l.kind === 'residential' ? 'residential' : 'commercial', l.address).then((m) => m.estimateSqft ?? null).catch(() => null),
         new Promise<null>((done) => setTimeout(() => done(null), 8000)),
       ]);
       if (sqft && sqft > 0) {

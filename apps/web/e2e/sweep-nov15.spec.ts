@@ -234,7 +234,7 @@ test('a new company\'s first customer goes onto a new route from the wizard', as
   await page.getByTestId('c-name').fill('First Lot Co');
   await page.getByTestId('next').click();
   await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   await page.getByTestId('next').click();
   await page.getByTestId('price').fill('60.00');

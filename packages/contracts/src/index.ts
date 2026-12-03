@@ -218,7 +218,7 @@ const crewBase = z.object({
 export const crewCreate = crewBase.extend({ language: z.enum(['en', 'es']).default('en') });
 export const crewUpdate = crewBase.partial().extend({ active: z.boolean().optional() });
 
-export const measureRequest = z.object({ lat: latN, lon: lonN, land_use: z.enum(['residential', 'commercial']).default('commercial') });
+export const measureRequest = z.object({ lat: latN, lon: lonN, land_use: z.enum(['residential', 'commercial']).default('commercial'), address: z.string().trim().max(300).optional() });
 export const geocodeRequest = z.object({ q: z.string().trim().min(3).max(300) });
 
 export const quoteCreate = contractCreate.extend({ send: z.boolean().default(true) });

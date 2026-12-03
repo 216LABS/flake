@@ -95,16 +95,16 @@ test('a real day', async ({ browser }) => {
     const first = i === 0;
     await page.goto('/customers/new');
     await page.getByTestId('c-name').fill(c.name);
-    await page.getByLabel('Billing').selectOption(c.billing);
     await page.getByTestId('c-email').fill(c.email);
     if (first) await shot(page, 'wizard-1-customer');
     await page.getByTestId('next').click();
     await page.getByTestId('address').fill(c.address);
-    await page.getByTestId('find').click();
+    await page.getByTestId('address').press('Enter');
     await expect(page.getByTestId('sqft')).toContainText('sq ft');
     if (first) await shot(page, 'wizard-2-measure');
     await page.getByTestId('next').click();
     await page.getByTestId('pricing-type').selectOption(c.pricing);
+    await page.getByLabel('How they pay').selectOption(c.billing);
     if (c.price) await page.getByTestId('price').fill(c.price);
     if (first) await shot(page, 'wizard-3-price');
     await page.getByTestId('next').click();

@@ -107,7 +107,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           {hours.length ? <a href={`/api/reports/hours.csv?from=${p.from}&to=${p.to}${withSubs ? '&subs=1' : ''}`} className={buttonVariants({ variant: 'outline', size: 'sm' })} data-testid="hours-csv">Download for payroll (CSV)</a> : null}
         </div>
         <p className="mb-3 max-w-2xl text-sm text-muted">
-          From each driver&apos;s first tap on their route link to their last, using their phone&apos;s taps and GPS. A quiet gap of two hours or more starts a new shift. A shift that runs past midnight counts in full on the day it started. Check anything with a note before you pay.
+          From each driver&apos;s first tap to their last. A 2-hour gap starts a new shift. Check anything with a note before you pay.
         </p>
         {subsHidden || withSubs ? (
           <div className="mb-3" data-testid="subs-hidden">

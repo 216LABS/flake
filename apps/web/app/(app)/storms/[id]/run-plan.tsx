@@ -45,7 +45,7 @@ export function RunPlan({ runId, onDone }: { runId: string; onDone: () => void }
   const saved = s && plan.current ? plan.current.drive_min - s.drive_min : 0;
   return (
     <div className="mt-2 rounded-md border border-warn-line bg-warn-tint p-2 text-xs" data-testid="replan-panel">
-      {!plan.from ? <p data-testid="replan-no-position">No position from this truck yet. The phone shares it after the driver taps Arrive and allows location, and it updates about once a minute while the route is open.</p>
+      {!plan.from ? <p data-testid="replan-no-position">No position yet. It shows once the driver taps Arrive.</p>
         : !s ? <p>Fewer than two stops left to order.</p>
         : !plan.changed ? <p data-testid="replan-summary">The current order is already the shortest from {where(plan)}.</p>
         : (

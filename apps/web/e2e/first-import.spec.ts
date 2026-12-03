@@ -77,7 +77,7 @@ test('with sending off, the wizard last step says so and offers one button that 
   await page.getByTestId('c-email').fill('wizard@example.com');
   await page.getByTestId('next').click();
   await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   await page.getByTestId('next').click();
   await page.getByTestId('price').fill('75.00');

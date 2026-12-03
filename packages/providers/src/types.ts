@@ -95,9 +95,14 @@ export interface Parcel {
   county: string;
   geometry: Geom;
   attribution: string;
+  /** The county's address for it, where the county has one. */
+  address?: string;
+  /** Found by its address, so its middle is a better point for the lot than the geocoded one. */
+  byAddress?: boolean;
 }
 export interface ParcelProvider {
-  lookup(lat: number, lon: number): Promise<Parcel | null>;
+  /** With an address, the parcel at that address first; the point alone can land on a neighbor. */
+  lookup(lat: number, lon: number, address?: string): Promise<Parcel | null>;
 }
 export interface FootprintProvider {
   within(lat: number, lon: number, radiusM: number): Promise<Geom[]>;

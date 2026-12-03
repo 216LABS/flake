@@ -52,7 +52,7 @@ export function ImportForm() {
         <ul className="mt-2 space-y-1 text-sm">
           {results.map((r) => <li key={r.row} className={r.ok ? '' : 'text-danger'} data-testid="import-row">{r.ok ? `${r.customer}: ${r.site}${r.added_to_existing ? ' (added to this customer)' : ''}` : `${ready[r.row]?.name ?? 'Row'}, ${ready[r.row]?.address ?? ''}: ${r.error}`}{r.ok && r.check ? <span className="mt-0.5 block rounded-md bg-warn-tint px-2 py-1 text-warn-ink" data-testid="import-check">{r.check} <a className={proseLink} href={`/sites/${r.site_id}`}>Open the lot</a></span> : null}</li>)}
         </ul>
-        <p className="mt-3 text-sm text-ink-2">Next: quote the lots, then put them on a route. A customer&apos;s quotes share one link, and one signature accepts them all. A lot with no quote has no contract, so it never triggers and isn&apos;t billed.</p>
+        <p className="mt-3 text-sm text-ink-2">Next: quote the lots, then put them on a route. A lot without a signed quote never triggers.</p>
         <QuoteLots siteIds={results.flatMap((r) => (r.ok ? [r.site_id] : []))} testId="import-quote-all" />
         <div className="mt-3 flex gap-2">
           <ButtonLink variant="accent" href="/routes" data-testid="import-go-routes">Go to routes</ButtonLink>
@@ -63,7 +63,7 @@ export function ImportForm() {
   }
   return (
     <Card>
-      <p className="text-sm text-ink-2">Save your list as CSV from Excel or Google Sheets, with a first row naming the columns. <b>name</b> and <b>address</b> are needed; <b>label</b> (lot name), <b>email</b>, <b>phone</b>, <b>kind</b> (residential, commercial or HOA) and <b>billing</b> (card, bank, invoice or manual) are optional. Rows with the same name become one customer with several lots.</p>
+      <p className="text-sm text-ink-2">A CSV from Excel or Google Sheets with a header row. Needs <b>name</b> and <b>address</b>. Optional: <b>label</b>, <b>email</b>, <b>phone</b>, <b>kind</b> (residential, commercial, HOA), <b>billing</b> (card, bank, invoice, manual). Rows with the same name become one customer.</p>
       <Label className="mt-3" htmlFor="csv-file">CSV file</Label>
       <input id="csv-file" type="file" accept=".csv,text/csv" className="mt-1 block text-base" data-testid="csv-file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setFromFile(true); setText(await f.text()); } }} />
       <Label className="mt-3" htmlFor="csv-text">Or paste it here</Label>

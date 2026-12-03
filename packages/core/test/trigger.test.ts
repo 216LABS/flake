@@ -159,7 +159,8 @@ describe('alerts', () => {
     const base = { kind: 'forecast' as const, site_ids: ['a', 'b'] };
     expect(alertHeadline({ ...base, sites: [{ kind: 'forecast', site_id: 'a', event_key: 'e', value_in: 2.4, at_iso: '2025-12-12T10:00:00Z' }, { kind: 'forecast', site_id: 'b', event_key: 'e', value_in: 1 }] }, 'Lakewood', 'America/New_York')).toBe('Lakewood: 2.4" forecast by 5 AM, 2 sites at trigger, plow.');
     expect(alertHeadline({ ...base, site_ids: ['a'], sites: [{ kind: 'forecast', site_id: 'a', event_key: 'e', value_in: 2 }] }, 'X', 'UTC')).toBe('X: 2" forecast in the next 12 h, 1 site at trigger, plow.');
-    expect(alertHeadline({ kind: 'depth_report', site_ids: ['a'], sites: [{ kind: 'depth_report', site_id: 'a', event_key: 'e', value_in: 3 }] }, 'X', 'UTC')).toBe('X: 3" reported or elapsed, 1 site at trigger now, plow.');
+    expect(alertHeadline({ kind: 'depth_report', site_ids: ['a'], sites: [{ kind: 'depth_report', site_id: 'a', event_key: 'e', value_in: 3 }] }, 'X', 'UTC')).toBe('X: 3" has fallen, 1 site at trigger now, plow.');
+    expect(alertHeadline({ kind: 'depth_report', site_ids: ['a'], sites: [{ kind: 'depth_report', site_id: 'a', event_key: 'e', value_in: 2, by_driver: true }] }, 'X', 'UTC')).toBe('X: a driver measured 2" of snow, 1 site at trigger now, plow.');
     expect(alertHeadline({ ...base, site_ids: ['a'], sites: [{ kind: 'forecast', site_id: 'a', event_key: 'e', value_in: null, label: 'refreeze risk' }] }, 'X', 'UTC')).toBe('X: refreeze risk at 1 site.');
   });
 });

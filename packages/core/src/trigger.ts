@@ -164,6 +164,8 @@ export interface SiteDecision {
   confidence?: Confidence;
   /** The Blend's 10th to 90th percentile snowfall for the next 12 hours, for "1 to 4"". */
   range_in?: [number, number];
+  /** A depth alert from a driver's tap on their phone, not from snow measured since it started. */
+  by_driver?: boolean;
 }
 
 /**
@@ -298,7 +300,8 @@ export function evaluateSite(site: TriggerSite, series: WeatherSeries, now: numb
       .sort((a, b) => b.at - a.at)[0];
     const known = [elapsed, nearby ? nearby.depth_in : null].filter((v): v is number => v !== null);
     if (known.length && Math.max(...known) >= trigger) {
-      out.push({ kind: 'depth_report', site_id: site.site_id, event_key: eventKey, value_in: Math.max(...known), ...(site.has_salt ? { salt: true } : {}) });
+      const byDriver = Boolean(nearby && nearby.depth_in >= trigger && (elapsed === null || nearby.depth_in >= elapsed));
+      out.push({ kind: 'depth_report', site_id: site.site_id, event_key: eventKey, value_in: Math.max(...known), ...(byDriver ? { by_driver: true } : {}), ...(site.has_salt ? { salt: true } : {}) });
     }
   }
   const salt = saltRun(site, series, now, eventKey, out.length > 0);
@@ -483,7 +486,10 @@ export function alertHeadline(alert: ProposedAlert, area: string, tz: string): s
   const values = alert.sites.map((s) => s.value_in).filter((v): v is number => v !== null);
   if (!values.length) return `${area}: refreeze risk at ${sites}.`;
   const max = Math.max(...values);
-  if (alert.kind === 'depth_report') return `${area}: ${max}" reported or elapsed, ${sites} at trigger now${withSalt(alert)}.`;
+  // Said plainly where the number came from: "reported or elapsed" read as a random alert (Sam, Dec 2).
+  if (alert.kind === 'depth_report') return alert.sites.some((s) => s.by_driver)
+    ? `${area}: a driver measured ${max}" of snow, ${sites} at trigger now${withSalt(alert)}.`
+    : `${area}: ${max}" has fallen, ${sites} at trigger now${withSalt(alert)}.`;
   const at = alert.sites.map((s) => s.at_iso).filter((v): v is string => Boolean(v)).sort()[0];
   const by = at ? ` by ${new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric' }).format(new Date(at))}` : ' in the next 12 h';
   const sure = alertConfidence(alert.sites);

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { HttpError } from '@/lib/http';
 import { getQuote } from '@/lib/quotes';
+import { getProviders } from '@/lib/providers';
 import { QuotePage } from './quote-page';
 
 export const metadata = { title: 'Your quote', robots: 'noindex' };
@@ -33,5 +34,6 @@ export default async function Page({ params }: { params: Promise<{ token: string
     );
   }
   if (!quote) notFound();
-  return <QuotePage token={token} quote={JSON.parse(JSON.stringify(quote))} />;
+  const { tiles } = await getProviders();
+  return <QuotePage token={token} quote={JSON.parse(JSON.stringify(quote))} layers={tiles.layers()} />;
 }

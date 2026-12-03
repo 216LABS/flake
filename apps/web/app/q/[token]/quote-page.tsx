@@ -7,8 +7,28 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import { useState } from 'react';
 import { api, money, phone as fmtPhone } from '@/lib/client';
 import { billedBy, paymentText, priceText } from '@/lib/scope';
+import { MapView, type TileLayers } from '@/components/map-view';
 
-export function QuotePage({ token, quote }: { token: string; quote: any }) {
+const PIN = { stake: ['Stake', '#2563eb'], pile: ['Snow pile', '#64748b'], ada: ['Accessible parking', '#0284c7'], entrance: ['Entrance', '#16a34a'], hazard: ['Hazard', '#dc2626'], other: ['Marked spot', '#7c3aed'] } as Record<string, [string, string]>;
+
+/** The lot as the crew sees it: the plowed area, the walks and the marked spots, with the sizes the price is for. */
+function LotMap({ lot, layers }: { lot: any; layers: TileLayers }) {
+  const pins = (lot.pins ?? []) as { kind: string; lat: number; lon: number }[];
+  const kinds = [...new Set(pins.map((p) => p.kind))];
+  const facts = [lot.area_sqft ? `${Number(lot.area_sqft).toLocaleString()} sq ft plowed` : null, lot.walk_lf ? `${Number(lot.walk_lf).toLocaleString()} ft of walks` : null].filter(Boolean);
+  return (
+    <div className="mt-3" data-testid="quote-lot-map">
+      {lot.lat != null && lot.lon != null ? (
+        <MapView layers={layers} base="satellite" center={{ lat: lot.lat, lon: lot.lon }} zoom={19} className="h-56" polygon={lot.polygons ?? null}
+          pins={pins.map((p, i) => ({ id: `${p.kind}-${i}`, lat: p.lat, lon: p.lon, color: (PIN[p.kind] ?? PIN.other!)[1], label: (PIN[p.kind] ?? PIN.other!)[0] }))}
+          legend={[...(lot.polygons ? [{ color: '#0284c7', label: 'Plowed area' }] : []), ...kinds.map((k) => ({ color: (PIN[k] ?? PIN.other!)[1], label: (PIN[k] ?? PIN.other!)[0] }))]} />
+      ) : null}
+      {facts.length ? <p className="mt-2 text-sm" data-testid="quote-lot-size">{facts.join(' · ')}</p> : null}
+    </div>
+  );
+}
+
+export function QuotePage({ token, quote, layers }: { token: string; quote: any; layers: TileLayers }) {
   const [name, setName] = useState('');
   const [agree, setAgree] = useState(false);
   const [sms, setSms] = useState(false);
@@ -33,11 +53,12 @@ export function QuotePage({ token, quote }: { token: string; quote: any }) {
       {quote.company_logo ? <img src={quote.company_logo} alt={`${quote.company} logo`} className="mb-2 max-h-16 max-w-48 object-contain" data-testid="company-logo" /> : null}
       <p className="font-display text-lg font-semibold text-ink">{quote.company}</p>
       <h1 className="mt-1 text-4xl font-semibold leading-tight tracking-tight">Snow service for {many ? `${lots.length} properties` : lots[0]!.site.label}</h1>
-      {many ? <p className="text-sm text-muted">Season {lots[0]!.contract.season}. One signature below covers every property listed.</p> : <p className="text-sm text-muted">{lots[0]!.site.address}{lots[0]!.site.area_sqft ? `. About ${Number(lots[0]!.site.area_sqft).toLocaleString()} sq ft.` : ''}</p>}
+      {many ? <p className="text-sm text-muted">Season {lots[0]!.contract.season}. One signature covers them all.</p> : <p className="text-sm text-muted">{lots[0]!.site.address}</p>}
       <Card className="mt-4">
         {lots.map((l, n) => (
           <section key={l.contract.id} className={n ? 'mt-4 border-t border-line-faint pt-4' : ''} data-testid="quote-lot">
-            {many ? <><h2 className="font-semibold">{l.site.label}</h2><p className="text-sm text-muted">{l.site.address}{l.site.area_sqft ? `. About ${Number(l.site.area_sqft).toLocaleString()} sq ft.` : ''}</p></> : <h2 className="font-semibold">Scope and price, season {l.contract.season}</h2>}
+            {many ? <><h2 className="font-semibold">{l.site.label}</h2><p className="text-sm text-muted">{l.site.address}</p></> : <h2 className="font-semibold">Scope and price, season {l.contract.season}</h2>}
+            <LotMap lot={l.site} layers={layers} />
             <ul className="mt-2 space-y-1 text-sm">
               {l.contract.services.map((s: any, i: number) => (
                 <li key={i} data-testid="scope-line"><b className="capitalize">{s.service}</b>: {s.service === 'salt' && l.contract.salt_pricing ? `${money(l.contract.salt_pricing.amount_cents)} per ${l.contract.salt_pricing.unit === 'bag50lb' ? '50 lb bag' : l.contract.salt_pricing.unit}` : priceText(s.pricing, l.contract.season, l.contract.prior)}{s.trigger_in === 0 ? '. Starts with any measurable snow.' : s.trigger_in != null ? `. Starts at ${s.trigger_in}" of snow.` : ''}</li>

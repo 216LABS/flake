@@ -152,7 +152,7 @@ test('new customer: Back keeps what was typed, every price type works, and Done 
   await expect(page.getByTestId('c-name')).toHaveValue(name);
   await page.getByTestId('next').click();
   await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   await page.getByTestId('next').click();
   const types = await page.getByTestId('pricing-type').locator('option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));

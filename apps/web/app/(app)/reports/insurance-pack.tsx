@@ -16,7 +16,7 @@ export function InsurancePack({ from, to, canShare }: { from: string; to: string
   return (
     <section className="mb-8" data-testid="insurance-pack">
       <Eyebrow className="mb-2">Insurance</Eyebrow>
-      <p className="max-w-2xl text-sm text-ink-2">The renewal pack: storms, visits, how many had GPS, photos and depth, salt, salt runs, how fast trucks reached lots after an alert, your certificate on file and claims, then a table per lot. Agents and underwriters ask for this at renewal.</p>
+      <p className="max-w-2xl text-sm text-ink-2">What your insurance agent asks for at renewal: storms, visits with GPS and photos, salt, response times, your certificate and claims.</p>
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <div><Label htmlFor="ins-from">From</Label><Input id="ins-from" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} data-testid="ins-from" /></div>
         <div><Label htmlFor="ins-to">To</Label><Input id="ins-to" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} data-testid="ins-to" /></div>

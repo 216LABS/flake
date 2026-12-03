@@ -33,7 +33,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
       {!a.detail.replaced_by && typeof a.detail.expired_at === 'string' ? <p className="mb-4 rounded-md bg-tint p-3 text-sm" data-testid="alert-expired">Nobody acted on this alert for 2 days, so Flake closed it. A new alert comes if more snow reaches your triggers.</p> : null}
       {typeof a.detail.replaced_by === 'string' ? <p className="mb-4 rounded-md bg-tint p-3 text-sm" data-testid="alert-replaced">Nobody acted on this alert for a day, so Flake set it aside when more lots reached trigger. <Link className={proseLink} href={`/alerts/${a.detail.replaced_by}`}>Open the newer alert</Link>.</p> : null}
       {/* Issue 198: say how it works, in one line. */}
-      <p className="mb-4 text-sm text-muted">Flake checks each lot&apos;s own forecast every 15 to 60 minutes and alerts by service area. Nothing goes to drivers until you press Start storm.</p>
+      <p className="mb-4 text-sm text-muted">Nothing goes to drivers until you press Start storm.</p>
       <AlertActions alertId={a.id} status={a.status!} routeIds={grouped.map((g) => g.route.id)} siteIds={a.site_ids} name={`${a.detail.area ? `${a.detail.area} storm` : 'Storm'} ${fmtLocal(new Date(), ctx.tenant.timezone, { month: 'short', day: 'numeric' })}`} />
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         {grouped.map((g) => (

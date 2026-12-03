@@ -219,25 +219,47 @@ test('a stop can be dragged between columns on the board', async ({ browser, bas
   await desktop.close();
 });
 
-test('the map draws an area and measures walks in the new customer wizard', async ({ page }) => {
+test('the map draws an area and measures walks in the new customer wizard: tap corners, undo, clear, done', async ({ page }) => {
   await login(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/customers/new');
   await page.getByTestId('c-name').fill(`Map ${Date.now()}`);
   await page.getByTestId('next').click();
   await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   const map = page.getByTestId('map');
   await expect(map.locator('canvas')).toBeVisible({ timeout: 20000 });
-  await page.getByRole('button', { name: 'Clear' }).click();
+  // Opened on the estimate: a stray tap doesn't bend it, and Clear starts over.
+  await page.getByTestId('edit-area').click();
+  await expect(page.getByTestId('draw-total')).toContainText('Drag a corner');
+  const before = await page.getByTestId('sqft').textContent();
+  await map.click({ position: { x: 60, y: 300 } });
+  await expect(page.getByTestId('sqft')).toHaveText(before!);
+  await page.getByTestId('draw-clear').click();
   await expect(page.getByTestId('sqft')).toContainText('unavailable');
-  for (const position of [{ x: 150, y: 80 }, { x: 350, y: 80 }, { x: 350, y: 220 }]) await map.click({ position });
+  await expect(page.getByTestId('draw-total')).toContainText('Tap each corner');
+  for (const position of [{ x: 150, y: 140 }, { x: 450, y: 140 }, { x: 450, y: 290 }]) await map.click({ position });
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
+  await expect(page.getByTestId('draw-total')).toContainText('sq ft');
   const drawn = Number((await page.getByTestId('sqft').textContent())!.replace(/\D/g, ''));
   expect(drawn).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Draw / edit area' }).click();
-  await page.getByRole('button', { name: 'Measure walks' }).click();
-  for (const position of [{ x: 100, y: 250 }, { x: 400, y: 250 }]) await map.click({ position });
-  await expect(page.getByLabel('Walks (ft)')).not.toHaveValue('');
+  // Undo takes the last corner back off; a fourth corner makes it bigger.
+  await page.getByTestId('draw-undo').click();
+  await expect(page.getByTestId('sqft')).toContainText('unavailable');
+  await map.click({ position: { x: 450, y: 290 } });
+  await map.click({ position: { x: 150, y: 290 } });
+  await expect.poll(async () => Number((await page.getByTestId('sqft').textContent())!.replace(/\D/g, ''))).toBeGreaterThan(drawn);
+  await page.getByTestId('draw-done').click();
+  await expect(page.getByTestId('draw-bar')).toHaveCount(0);
+  // Walks: two walks add up, and Clear empties them.
+  await page.getByTestId('measure-walks').click();
+  for (const position of [{ x: 100, y: 330 }, { x: 400, y: 330 }]) await map.click({ position });
+  const one = Number(await page.getByLabel('Walks (ft)').inputValue());
+  expect(one).toBeGreaterThan(0);
+  await page.getByTestId('draw-another').click();
+  for (const position of [{ x: 100, y: 200 }, { x: 100, y: 300 }]) await map.click({ position });
+  await expect.poll(async () => Number(await page.getByLabel('Walks (ft)').inputValue())).toBeGreaterThan(one);
+  await page.getByTestId('draw-clear').click();
+  await expect(page.getByLabel('Walks (ft)')).toHaveValue('');
 });

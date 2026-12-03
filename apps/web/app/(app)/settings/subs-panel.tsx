@@ -34,7 +34,7 @@ export function SubsPanel({ subs, lots, drivers, block, owner, pro }: { subs: Su
   return (
     <Card className="mt-4" data-testid="subs-panel">
       <h2 className="font-semibold">Sub companies</h2>
-      <p className="mt-1 max-w-2xl text-sm text-muted">A sub outfit with its own drivers. Its drivers&apos; pay rolls up to one statement, lots you give it go on its own run when you start a storm, and its portal link shows its own visits, photos and pay, never your customers&apos; contacts or prices.</p>
+      <p className="mt-1 max-w-2xl text-sm text-muted">A sub outfit with its own drivers. It sees only its own visits and pay, never your customers or prices.</p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div><Label htmlFor="sub-new">New sub company</Label><Input id="sub-new" placeholder="Ridge Plowing LLC" value={name} onChange={(e) => setName(e.target.value)} data-testid="sub-new-name" /></div>
         <Button disabled={!name.trim()} data-testid="sub-add" onClick={() => void run(async () => { await api('/api/subs', { body: { name } }); setName(''); }, 'Added')}>Add</Button>

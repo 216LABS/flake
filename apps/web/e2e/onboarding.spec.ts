@@ -14,7 +14,7 @@ test('new customer in steps 1 to 6, then the customer accepts and saves a card',
   await page.getByTestId('next').click();
   // 2. Address and estimate
   await page.getByTestId('address').fill('14701 Detroit Ave, Lakewood, OH');
-  await page.getByTestId('find').click();
+  await page.getByTestId('address').press('Enter');
   await expect(page.getByTestId('estimate-label')).toContainText('Estimate');
   await expect(page.getByTestId('sqft')).toContainText('sq ft');
   await page.getByTestId('next').click();

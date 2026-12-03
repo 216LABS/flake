@@ -37,8 +37,8 @@ export function TriggersPanel({ rows, defaultIn, saltDefault, owner, canEdit }: 
     <div className="space-y-4">
       <Card className="max-w-2xl">
         <h2 className="font-semibold">How triggers work</h2>
-        <p className="mt-1 text-sm text-ink-2">Each lot&apos;s plow trigger is the snow depth in its signed contract. Lots with salt in their contract also get <strong>salt runs</strong>: for snow under the plow trigger, freezing rain, or melt that refreezes. Flake checks each lot&apos;s own forecast every 15 to 60 minutes, and each area gets its own alerts, so Cleveland can get a plow alert while Akron gets a salt run. Nothing goes to drivers until you press Start storm. A lot with no signed contract never triggers.</p>
-        <p className="mt-2 text-sm text-ink-2">Alerts say how sure the forecast is, from the National Blend of Models: <strong>certain</strong> when 9 in 10 model outcomes reach the trigger, <strong>likely</strong> when half do, <strong>possible</strong> when fewer do. During a storm the hourly HRRR model and radar refine the next few hours.</p>
+        <p className="mt-1 text-sm text-ink-2">Each lot&apos;s plow trigger is the depth in its signed contract. Lots with salt also get <strong>salt runs</strong> for light snow, freezing rain and refreeze. Flake checks each lot&apos;s forecast every 15 to 60 minutes. Nothing goes to drivers until you press Start storm.</p>
+        <p className="mt-2 text-sm text-ink-2">Alerts say how sure the forecast is: <strong>certain</strong>, <strong>likely</strong> or <strong>possible</strong>.</p>
         {owner ? (
           <div className="mt-3 space-y-3">
             <div className="flex flex-wrap items-end gap-2">

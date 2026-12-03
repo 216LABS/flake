@@ -125,7 +125,7 @@ test('wizard: the typed street comes first, and a different street is checked be
   await sugg.last().click();
   await expect(page.getByTestId('address-choices')).toContainText('different street');
   await page.getByTestId('address-choice').click();
-  await expect(page.getByTestId('address-saved')).toContainText('Address on file: 1470 Detroit Rd, Lakewood, OH');
+  await expect(page.getByTestId('address-saved')).toContainText('1470 Detroit Rd, Lakewood, OH');
   await expect(page.getByTestId('address-differs')).toBeVisible();
   await expect(page.locator('#label')).toHaveValue('1470 Detroit Rd');
 });

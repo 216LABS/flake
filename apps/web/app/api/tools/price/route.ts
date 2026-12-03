@@ -15,7 +15,7 @@ export const POST = route(async (req) => {
     const { geocoder } = await getProviders();
     const [hit] = await geocoder.search(b.address);
     if (!hit) throw new HttpError(404, 'We could not find that address. Enter the square footage instead.', 'not_found');
-    const m = await measureSite(hit.lat, hit.lon, 'commercial');
+    const m = await measureSite(hit.lat, hit.lon, 'commercial', b.address);
     sqft = m.estimateSqft;
     measured = { method: m.method, label: hit.label };
   }

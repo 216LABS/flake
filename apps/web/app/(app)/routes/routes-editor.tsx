@@ -75,7 +75,7 @@ export function RoutesEditor({ routes, sites, lots = [], crew, trucks = [], yard
     <div>
       {dialog}
       {error ? <p className="mb-3 text-sm text-danger" role="alert">{error}</p> : null}
-      {!list.length ? <p className="mb-4 max-w-2xl rounded-md bg-tint p-3 text-sm text-ink-2" data-testid="routes-empty">A route is the lots one truck plows, in order. Add one below, put its lots on it, and Suggest order sorts them by drive time. A storm starts from your routes.</p> : null}
+      {!list.length ? <p className="mb-4 max-w-2xl rounded-md bg-tint p-3 text-sm text-ink-2" data-testid="routes-empty">A route is the lots one truck plows, in order. Storms start from your routes.</p> : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.map((r) => (
           <Card key={r.id} data-testid="route-card">

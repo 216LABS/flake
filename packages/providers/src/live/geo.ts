@@ -7,27 +7,71 @@ import type { FootprintProvider, GeocodeHit, Geocoder, Geom, OsmProvider, Parcel
  * live server on 2026-11-06. The other counties have no verified endpoint yet, so they are off until a URL is set,
  * and a lookup there reads as unavailable rather than guessing.
  */
-export function countyParcels(env: Record<string, string | undefined> = process.env): { county: string; url: string; idField: string }[] {
+export function countyParcels(env: Record<string, string | undefined> = process.env): { county: string; url: string; idField: string; addrField?: string }[] {
   return [
-    { county: 'cuyahoga', url: 'https://gis.cuyahogacounty.gov/server/rest/services/CCFO/Current_Year_Appraisal_Parcels/MapServer/2/query', idField: 'PARCELPIN' },
+    { county: 'cuyahoga', url: 'https://gis.cuyahogacounty.gov/server/rest/services/CCFO/Current_Year_Appraisal_Parcels/MapServer/2/query', idField: 'PARCELPIN', addrField: 'par_addr_all' },
     ...(['summit', 'lorain', 'lake', 'medina'] as const).flatMap((county) => {
       const url = env[`PARCEL_URL_${county.toUpperCase()}`];
-      return url ? [{ county, url, idField: env[`PARCEL_ID_FIELD_${county.toUpperCase()}`] ?? 'PARCEL' }] : [];
+      const addrField = env[`PARCEL_ADDR_FIELD_${county.toUpperCase()}`];
+      return url ? [{ county, url, idField: env[`PARCEL_ID_FIELD_${county.toUpperCase()}`] ?? 'PARCEL', ...(addrField ? { addrField } : {}) }] : [];
     }),
   ];
 }
 
+type ParcelFeature = { geometry: Geom; properties: Record<string, unknown> };
+
+/** The middle of a parcel, near enough: the average of its outline's corners. */
+export function parcelCenter(g: Geom): { lat: number; lon: number } {
+  const ring = (g.type === 'Polygon' ? g.coordinates[0] : g.coordinates[0]?.[0]) ?? [];
+  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+  if (!pts.length) return { lat: 0, lon: 0 };
+  return { lon: pts.reduce((a, p) => a + p[0]!, 0) / pts.length, lat: pts.reduce((a, p) => a + p[1]!, 0) / pts.length };
+}
+
+/** "1474 Rosewood Ave, Lakewood" to 1474 and ROSEWOOD: a number and the street's first word, safe to put in a query. */
+function houseAndStreet(address: string | undefined): { n: string; street: string } | null {
+  const m = /^\s*(\d+)[a-z]?\s+(?:(?:n|s|e|w|north|south|east|west)\.?\s+)?([a-z0-9]+)/i.exec(address ?? '');
+  return m ? { n: m[1]!, street: m[2]!.toUpperCase() } : null;
+}
+
 export class LiveParcels implements ParcelProvider {
   constructor(private fetchImpl: typeof fetch = fetch) {}
-  async lookup(lat: number, lon: number): Promise<Parcel | null> {
+
+  private async query(url: string, params: Record<string, string>): Promise<ParcelFeature[]> {
+    const q = new URLSearchParams({ ...params, returnGeometry: 'true', outSR: '4326', f: 'geojson' });
+    const res = await this.fetchImpl(`${url}?${q}`, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    return ((await res.json()) as { features?: ParcelFeature[] }).features?.filter((f) => f.geometry) ?? [];
+  }
+
+  /**
+   * The parcel at an address. A geocoded point is often on the street's center line, estimated from the block's number
+   * range, so the parcels around it include the neighbors and the houses across the street (1474 Rosewood Ave came back
+   * as 1459). So: the county's own address first, then the parcel the point is inside, then the nearest one, preferring
+   * the typed house number.
+   */
+  async lookup(lat: number, lon: number, address?: string): Promise<Parcel | null> {
+    const typed = houseAndStreet(address);
+    const near = (f: ParcelFeature) => { const c = parcelCenter(f.geometry); return distanceMeters(lat, lon, c.lat, c.lon); };
     for (const c of countyParcels()) {
-      const params = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: '25', units: 'esriSRUnit_Meter', outFields: c.idField, returnGeometry: 'true', outSR: '4326', f: 'geojson' });
+      const fields = [c.idField, c.addrField].filter(Boolean).join(',');
+      const done = (f: ParcelFeature, byAddress = false): Parcel => ({
+        id: String(f.properties[c.idField] ?? 'unknown'), county: c.county, geometry: f.geometry, attribution: `${c.county} County open data`,
+        ...(c.addrField && f.properties[c.addrField] ? { address: String(f.properties[c.addrField]) } : {}),
+        ...(byAddress ? { byAddress: true } : {}),
+      });
+      const numberFits = (f: ParcelFeature) => Boolean(typed && c.addrField && String(f.properties[c.addrField] ?? '').toUpperCase().startsWith(`${typed.n} `));
       try {
-        const res = await this.fetchImpl(`${c.url}?${params}`, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) continue;
-        const body = (await res.json()) as { features?: { geometry: Geom; properties: Record<string, unknown> }[] };
-        const f = body.features?.[0];
-        if (f?.geometry) return { id: String(f.properties[c.idField] ?? 'unknown'), county: c.county, geometry: f.geometry, attribution: `${c.county} County open data` };
+        if (typed && c.addrField) {
+          const hits = (await this.query(c.url, { where: `${c.addrField} LIKE '${typed.n} ${typed.street}%'`, outFields: fields })).filter((f) => near(f) <= 800).sort((a, b) => near(a) - near(b));
+          if (hits[0]) return done(hits[0], true);
+        }
+        const point = { geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: fields };
+        const inside = await this.query(c.url, point);
+        if (inside[0]) return done(inside[0]);
+        const around = await this.query(c.url, { ...point, distance: '25', units: 'esriSRUnit_Meter' });
+        const best = [...around].sort((a, b) => Number(numberFits(b)) - Number(numberFits(a)) || near(a) - near(b))[0];
+        if (best) return done(best);
       } catch {
         continue;
       }
