@@ -60,7 +60,7 @@ test('callback: a stale or foreign code goes back to sign in with words, not a b
   await expect(page.getByTestId('login-error')).toBeVisible();
   // A made-up error code shows the general words.
   await page.goto('/login?error=%3Cb%3Ehi');
-  await expect(page.getByTestId('login-error')).toHaveText('That sign-in didn’t work. Try again, or sign in with your email.');
+  await expect(page.getByTestId('login-error')).toHaveText("That sign-in didn't work. Try again, or sign in with your email.");
 });
 
 test('password: someone with no Microsoft or Google signs in with a password, and a wrong one says what to do', async ({ page }, info) => {
@@ -71,7 +71,7 @@ test('password: someone with no Microsoft or Google signs in with a password, an
   await page.getByTestId('email').fill(email);
   await page.getByTestId('password').fill('wrong-password');
   await page.getByTestId('password-sign-in').click();
-  await expect(page.getByTestId('login-error')).toContainText('don’t match');
+  await expect(page.getByTestId('login-error')).toContainText("don't match");
   await page.getByTestId('password').fill('plow-it-2026');
   await page.getByTestId('password-sign-in').click();
   // A brand-new person sets up a company; the hint tells someone joining a company not to.
@@ -120,7 +120,7 @@ test('Account: lists ways to sign in, connects Google through the callback, expl
   await page.getByTestId('new-password').fill('salt-the-lot-9');
   await page.getByTestId('new-password-2').fill('salt-the-lot-8');
   await page.getByTestId('save-password').click();
-  await expect(page.getByTestId('account-error')).toContainText('don’t match');
+  await expect(page.getByTestId('account-error')).toContainText("don't match");
   await page.getByTestId('new-password-2').fill('salt-the-lot-9');
   await page.getByTestId('save-password').click();
   await expect(page.getByTestId('account-note')).toContainText('Password saved');

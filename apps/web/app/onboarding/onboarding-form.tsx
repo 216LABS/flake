@@ -28,7 +28,7 @@ export function OnboardingForm({ email = null, split = false, admin = false }: {
         ) : null}
         <h1 className="font-display text-3xl font-semibold tracking-tight">Set up your company</h1>
         <p className="mt-1 text-sm text-muted">Free for the 2026-27 season. No card needed.</p>
-        <p className="mt-2 text-xs text-muted" data-testid="join-hint">Joining a company that already uses Flake? Don’t set one up: ask its owner to add you in Settings, Team.</p>
+        <p className="mt-2 text-xs text-muted" data-testid="join-hint">Joining a company that already uses Flake? Don&apos;t set one up: ask its owner to add you in Settings, Team.</p>
         <Label className="mt-4" htmlFor="company">Company name</Label>
         <Input id="company" value={name} onChange={(e) => setName(e.target.value)} data-testid="company" />
         <label className="mt-4 flex items-start gap-2 text-sm">

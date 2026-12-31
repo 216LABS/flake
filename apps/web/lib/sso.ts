@@ -42,7 +42,7 @@ export function ssoErrorText(code: string | null | undefined): string | null {
   if (code === 'link_taken') return 'That Microsoft or Google account is already connected to a different Flake sign-in.';
   if (code === 'link_off') return 'Connecting accounts is turned off for this site. Ask Flake support.';
   if (code === 'expired') return 'That sign-in was started in a different browser, or took too long. Start again here, or type the code from the email.';
-  return 'That sign-in didn’t work. Try again, or sign in with your email.';
+  return "That sign-in didn't work. Try again, or sign in with your email.";
 }
 
 /** The callback's error, from the provider's error and Supabase's description, as one of the codes above. */

@@ -92,13 +92,13 @@ describe('open alerts: only a fresh one grows, retired lots drop out', () => {
   });
 });
 
-/** Sam, Dec 2: an open alert nobody acted on closes itself after 48 h without growing, on the 5-minute late check. */
+/** Sam, Dec 2: an open alert nobody acted on closes itself after 72 h without growing, on the 5-minute late check. */
 describe('stale open alerts expire', () => {
-  it('expires a 3-day-old alert, marked expired, and leaves a fresh one open', async () => {
+  it('expires an alert after 3 days, marked expired, and leaves a 71-hour-old one open', async () => {
     const { expireStaleAlerts } = await import('@/lib/weather');
     const w = await makeWorld();
     const [old] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'forecast', site_ids: [w.siteIds[0]!], detail: { headline: 'Old' }, created_at: new Date(Date.now() - 3 * DAY).toISOString() }).returning();
-    const [fresh] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'forecast', site_ids: [w.siteIds[1]!], detail: { headline: 'New' } }).returning();
+    const [fresh] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'forecast', site_ids: [w.siteIds[1]!], detail: { headline: 'New' }, created_at: new Date(Date.now() - 71 * 60 * 60 * 1000).toISOString() }).returning();
     // One that grew an hour ago is still live, however old.
     const [grown] = await db().insert(trigger_alert).values({ tenant_id: w.tenantId, kind: 'depth_report', site_ids: [w.siteIds[2]!], detail: { headline: 'Grew', grown_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }, created_at: new Date(Date.now() - 5 * DAY).toISOString() }).returning();
     expect(await expireStaleAlerts()).toBeGreaterThanOrEqual(1);

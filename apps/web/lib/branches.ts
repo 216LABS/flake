@@ -64,7 +64,7 @@ export async function updateBranch(tx: Tx, id: string, b: { name?: string; yard_
   if (b.timezone !== undefined) set.timezone = b.timezone || null;
   if (b.archived) {
     const [busy] = (await tx.execute(sql`select (select count(*)::int from site where branch_id = ${id} and active) + (select count(*)::int from route where branch_id = ${id} and archived_at is null) + (select count(*)::int from crew_member where branch_id = ${id} and active) as n`)) as unknown as { n: number }[];
-    if (busy?.n) throw new HttpError(409, 'Move this branch’s lots, routes and crew to another branch first.', 'branch_in_use');
+    if (busy?.n) throw new HttpError(409, "Move this branch's lots, routes and crew to another branch first.", 'branch_in_use');
     set.archived_at = new Date().toISOString();
   }
   const [row] = await tx.update(branch).set(set).where(eq(branch.id, id)).returning()

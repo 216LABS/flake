@@ -39,11 +39,11 @@ export function AccountPanel({ email, providers, initialError }: { email: string
     setError(null);
     setNote(null);
     if (pw.length < 8) return setError('Use at least 8 characters.');
-    if (pw !== pw2) return setError('The two passwords don’t match.');
+    if (pw !== pw2) return setError("The two passwords don't match.");
     setBusy(true);
     const { error: err } = await browserSupabase().auth.updateUser({ password: pw });
     setBusy(false);
-    if (err) return setError(/different from the old/i.test(err.message) ? 'That’s already your password.' : err.message);
+    if (err) return setError(/different from the old/i.test(err.message) ? "That's already your password." : err.message);
     setPw('');
     setPw2('');
     setNote('Password saved. You can sign in with your email and this password.');

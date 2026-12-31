@@ -11,7 +11,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const q = await searchParams;
   return (
     <>
-      <PageHeader title="Account" subtitle="How you sign in to Flake. Your company and role don’t change." />
+      <PageHeader title="Account" subtitle="How you sign in to Flake. Your company and role don't change." />
       <AccountPanel email={ctx.email} providers={await enabledSso()} initialError={ssoErrorText(q.error)} />
     </>
   );

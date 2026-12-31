@@ -24,7 +24,7 @@ export function LoginForm({ demo, next = '/dashboard', providers = [], initialEr
     setBusy(true);
     const { error: err } = await supabase().auth.signInWithPassword({ email, password });
     setBusy(false);
-    if (err) return setError(/invalid login|invalid credentials/i.test(err.message) ? 'That email and password don’t match. No password set yet? Use the email code, then set one under Account.' : err.message);
+    if (err) return setError(/invalid login|invalid credentials/i.test(err.message) ? "That email and password don't match. No password set yet? Use the email code, then set one under Account." : err.message);
     router.push(next);
     router.refresh();
   };
@@ -64,7 +64,7 @@ export function LoginForm({ demo, next = '/dashboard', providers = [], initialEr
         {/* From a team invite email: say why they're here and which address to use (journey walk, Nov 23). */}
         {invited ? <p className="mb-4 rounded-md bg-ok-tint p-3 text-sm text-ok-ink" role="status" data-testid="login-invited">You&apos;ve been added to your company&apos;s Flake. Sign in with the email address this invite came to.</p> : null}
         <h1 className="font-display text-3xl font-semibold tracking-tight">Sign in to Flake</h1>
-        <p className="mt-1 text-sm text-muted">{providers.length ? 'Use your work Microsoft or Google account, or your email.' : 'We’ll email you a link. There is no password to remember.'}</p>
+        <p className="mt-1 text-sm text-muted">{providers.length ? 'Use your work Microsoft or Google account, or your email.' : "We'll email you a link. There is no password to remember."}</p>
         {!sent && providers.length ? (
           <>
             <div className="mt-5"><SsoButtons providers={providers} next={next} onError={setError} /></div>

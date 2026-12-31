@@ -49,7 +49,7 @@ export default async function Receivables({ searchParams }: { searchParams: Prom
             {page < pages ? <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href={pageHref(page + 1)} data-testid="receivables-next">Next</a> : null}
           </div>
         ) : null}</>
-        : <div data-testid="receivables-empty"><EmptyState title={data.rows.length ? 'Nothing in this group' : 'Nothing owed'} body={data.rows.length ? undefined : 'Approved bills that haven’t been paid show here, oldest first, with how late each one is.'} /></div>}
+        : <div data-testid="receivables-empty"><EmptyState title={data.rows.length ? 'Nothing in this group' : 'Nothing owed'} body={data.rows.length ? undefined : "Approved bills that haven't been paid show here, oldest first, with how late each one is."} /></div>}
       {data.recent.length ? (
         <Card className="mt-6 max-w-3xl" data-testid="recent-payments">
           <h2 className="font-semibold">Payments recorded</h2>

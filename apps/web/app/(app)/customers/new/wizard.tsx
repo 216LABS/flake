@@ -418,7 +418,7 @@ export function Wizard({ layers, rateCard, routes, existing, others = [], knownL
             <p><b>{c.name}</b>, {label || address}</p>
             <p>{sqft ? `${sqft.toLocaleString()} sq ft` : 'Area not set'}{walkLf ? `, ${walkLf} ft of walks` : ''}</p>
             <p>{pricingLabel(pricingType)}{pricingType !== 'per_inch_tier' ? `: $${price}` : ''}, {trigger === 0 ? 'zero tolerance' : <>{trigger}&quot; trigger</>}{withSalt ? `, salt $${saltPrice || (suggestion.salt_bag_cents / 100).toFixed(2)} a bag` : ''}</p>
-            <p className="mt-2 text-muted" data-testid="quote-send-note">{!sendingOn ? 'Flake isn’t sending for your company yet, so you get a link to share.' : c.email ? <>Goes to {c.email}.</> : 'No email, so you get a link to share.'}</p>
+            <p className="mt-2 text-muted" data-testid="quote-send-note">{!sendingOn ? "Flake isn't sending for your company yet, so you get a link to share." : c.email ? <>Goes to {c.email}.</> : 'No email, so you get a link to share.'}</p>
           </div>
         ) : null}
         {error ? <p className="mt-3 text-sm text-danger" role="alert">{error}</p> : null}

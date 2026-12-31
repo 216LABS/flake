@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { distanceMeters } from '@flake/core/geo';
+import { OHIO, preferState, typedState } from './state-first';
 import type { FootprintProvider, GeocodeHit, Geocoder, Geom, OsmProvider, Parcel, ParcelProvider, SuggestOptions, TileProvider } from '../types';
 
 /**
@@ -169,7 +170,7 @@ export class LiveGeocoder implements Geocoder {
     const typed = /^\s*(\d+)\s+(.+)$/.exec(q);
     const census = (text: string) => this.search(text).catch(() => [] as GeocodeHit[]);
     // A typed number only goes to Census once the rest looks like a street, so type-ahead doesn't hammer a free service.
-    const [osm, exact] = await Promise.all([this.photon(q, near), typed && typed[2]!.trim().length >= 4 ? census(q) : Promise.resolve([] as GeocodeHit[])]);
+    const [osm, exact] = await Promise.all([this.photon(q, near ?? (typedState(q) === 'OH' ? OHIO : null)), typed && typed[2]!.trim().length >= 4 ? census(q) : Promise.resolve([] as GeocodeHit[])]);
     let hits = dedupe([...exact, ...osm]).filter(close);
     if (!hits.length && typed && opts.expand) {
       const n = Number(typed[1]);
@@ -179,7 +180,7 @@ export class LiveGeocoder implements Geocoder {
       // Still nothing: the street itself, so the owner can at least land on the right road.
       if (!hits.length) hits = (await this.photon(rest, near)).filter(close).map((h) => ({ ...h, label: `${h.label} (street, no house number)` }));
     }
-    return hits.slice(0, 6);
+    return (near ? hits : preferState(hits, q)).slice(0, 6);
   }
 
   /** Photon (OpenStreetMap data, free, no key). Nominatim's usage policy forbids type-ahead, so this is the one used. */
