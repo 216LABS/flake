@@ -25,7 +25,7 @@ test('Customers: "Quote this lot" keeps the link list on screen until Done, and 
   await expect(page.getByTestId('import-results')).toContainText('1 lot added');
   await page.goto('/customers');
   const box = page.getByTestId('unquoted-lots');
-  await expect(box).toContainText('1 lot has no quote yet, so it never triggers and isn’t billed.');
+  await expect(box).toContainText("1 lot has no quote yet, so it never triggers and isn't billed.");
   await page.getByTestId('customers-quote-all').click();
   await expect(page.getByTestId('customers-quote-all-done')).toContainText('1 quote made');
   // Still there well after the quote: STAR saw it vanish by 0.7 s.

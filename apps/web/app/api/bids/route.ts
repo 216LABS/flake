@@ -25,7 +25,7 @@ export const POST = route(async (req) => {
     }
     if (b.site_ids.length) {
       const found = await tx.select({ id: site.id, customer_id: site.customer_id }).from(site).where(inArray(site.id, b.site_ids));
-      if (found.length !== new Set(b.site_ids).size || found.some((s) => s.customer_id !== b.customer_id)) throw new HttpError(422, 'Those lots aren’t this customer’s.');
+      if (found.length !== new Set(b.site_ids).size || found.some((s) => s.customer_id !== b.customer_id)) throw new HttpError(422, "Those lots aren't this customer's.");
     }
     const [row] = await tx.insert(bid).values({ tenant_id: ctx.tenantId, customer_id: b.customer_id ?? null, prospect_name: b.prospect_name || null, prospect_contact: b.prospect_contact || null, site_ids: b.site_ids, season: b.season, estimated_cents: b.estimated_cents ?? null, notes: b.notes || null, created_by: ctx.userId }).returning();
     return NextResponse.json(row, { status: 201 });

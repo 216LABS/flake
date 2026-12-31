@@ -84,7 +84,7 @@ test('with sending off, the wizard last step says so and offers one button that 
   await page.getByTestId('next').click();
   await page.getByTestId('next').click();
   await page.getByTestId('next').click();
-  await expect(page.getByTestId('quote-send-note')).toContainText('isn’t sending for your company yet');
+  await expect(page.getByTestId('quote-send-note')).toContainText("isn't sending for your company yet");
   await expect(page.getByTestId('send-quote')).toHaveText('Make quote and get link');
   await expect(page.getByTestId('link-only-quote')).toHaveCount(0);
   await page.getByTestId('send-quote').click();
@@ -94,12 +94,12 @@ test('with sending off, the wizard last step says so and offers one button that 
   await page.goto('/customers');
   await page.getByRole('link', { name: /Wizard Walk/ }).first().click();
   await page.getByTestId('portal-email').click();
-  await expect(page.getByTestId('portal-card')).toContainText('isn’t sending for your company yet');
+  await expect(page.getByTestId('portal-card')).toContainText("isn't sending for your company yet");
   await expect(page.getByTestId('portal-card')).not.toContainText('Emailed to');
   await page.getByRole('link', { name: /14701 Detroit Ave/ }).first().click();
   await page.getByTestId('q-price').fill('80');
   await page.getByTestId('q-send').click();
-  await expect(page.getByTestId('q-url-note')).toContainText('isn’t sending for your company yet');
+  await expect(page.getByTestId('q-url-note')).toContainText("isn't sending for your company yet");
 
 });
 

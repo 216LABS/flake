@@ -39,7 +39,7 @@ export default function Security() {
       </div>
       <div>
         <h2 className="text-xl font-semibold text-ink">Who we share data with</h2>
-        <p className="mt-1">Only the services that run Flake: Vercel (hosting), Supabase (database and files), Twilio (texts, when your texting is set up), Stripe (card and bank payments, when you connect it), Sentry (error reports), and Intuit (only if you connect QuickBooks). Addresses are looked up with map services (the US Census geocoder, Mapbox and OpenStreetMap services). Weather comes from NOAA and the National Weather Service. We don&apos;t sell data.</p>
+        <p className="mt-1">Only the services that run Flake: Vercel (hosting), Supabase (database and files), Twilio (texts, when your texting is set up), Stripe (card and bank payments, when you connect it), Sentry (error reports), Resend (email, only where email is used), and Intuit (only if you connect QuickBooks). Addresses are looked up with map services (the US Census geocoder, Mapbox and OpenStreetMap services). Weather comes from NOAA and the National Weather Service. We don&apos;t sell data.</p>
       </div>
       <div>
         <h2 className="text-xl font-semibold text-ink">Leaving</h2>

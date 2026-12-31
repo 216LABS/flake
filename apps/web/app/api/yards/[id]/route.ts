@@ -45,7 +45,7 @@ export const POST = route<Ctx>(async (req, { params }) => {
   const ctx = await requireApi('dispatcher');
   const b = await parseJson(req, entry);
   if (b.source === 'delivery' && b.tons <= 0) throw new HttpError(422, 'Tons delivered must be more than 0.');
-  if (b.source === 'count' && b.tons < 0) throw new HttpError(422, 'A count can’t be below 0.');
+  if (b.source === 'count' && b.tons < 0) throw new HttpError(422, "A count can't be below 0.");
   if (b.source === 'adjustment' && b.tons === 0) throw new HttpError(422, 'An adjustment needs tons in or out.');
   if (b.source === 'adjustment' && !b.note) throw new HttpError(422, 'Say what the adjustment is for, like a spill.');
   const at = b.at ?? new Date().toISOString();

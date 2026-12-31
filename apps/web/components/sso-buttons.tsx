@@ -54,7 +54,7 @@ export function SsoButtons({ providers, next, mode = 'sign-in', onError }: { pro
     const { error } = mode === 'connect' ? await auth.linkIdentity({ provider, options }) : await auth.signInWithOAuth({ provider, options });
     if (error) {
       setBusy(null);
-      onError(/manual linking/i.test(error.message) ? 'Connecting accounts is turned off for this site. Ask Flake support.' : `${NAME[provider]} sign-in didn’t start: ${error.message}`);
+      onError(/manual linking/i.test(error.message) ? 'Connecting accounts is turned off for this site. Ask Flake support.' : `${NAME[provider]} sign-in didn't start: ${error.message}`);
     }
   };
   return (

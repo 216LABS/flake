@@ -367,11 +367,11 @@ export async function triggerInputs(t: { id: string; timezone: string }, sites: 
 export const ALERT_GROW_MS = 24 * HOUR;
 const lastGrown = (a: { created_at: string | null; detail: Record<string, unknown> }) => Math.max(Date.parse(a.created_at!), typeof a.detail.grown_at === 'string' ? Date.parse(a.detail.grown_at) : 0);
 
-/** An open alert nobody acted on and that hasn't grown in this long closes itself (Sam, Dec 2). */
-export const ALERT_EXPIRE_MS = 48 * HOUR;
+/** An open alert nobody acted on and that hasn't grown in this long closes itself: 3 days (Sam, issue 275). */
+export const ALERT_EXPIRE_MS = 72 * HOUR;
 
 /**
- * Part of the 5-minute late check: open alerts that haven't grown in 48 h are closed as expired, so a dashboard doesn't
+ * Part of the 5-minute late check: open alerts that haven't grown in 72 h are closed as expired, so a dashboard doesn't
  * keep last week's snow. Marked expired, not dismissed by a person; nobody is told.
  */
 export async function expireStaleAlerts(): Promise<number> {

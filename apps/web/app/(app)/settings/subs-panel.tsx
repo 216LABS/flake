@@ -118,7 +118,7 @@ function SubRow({ sub, lots, drivers, pro, run }: { sub: Sub; lots: Lot[]; drive
       {st ? (
         <div className="mt-2 rounded-md bg-tint p-2" data-testid="sub-statement">
           <p>{st.drivers.map((d) => `${d.driver} ${money(d.total_cents)}`).join(', ') || 'No paid work'}. <span className="font-semibold">Total {money(st.total_cents)}</span> for {st.visits} visit{st.visits === 1 ? '' : 's'}.</p>
-          <p className="text-xs" data-testid="sub-statement-answer">{st.answer ? (st.answer.status === 'acknowledged' ? 'The sub said this looks right.' : `The sub disputed ${st.answer.disputed_line ? `"${st.answer.disputed_line}"` : 'a line'}: ${st.answer.note ?? ''}`) : 'The sub hasn’t answered for these dates yet.'}</p>
+          <p className="text-xs" data-testid="sub-statement-answer">{st.answer ? (st.answer.status === 'acknowledged' ? 'The sub said this looks right.' : `The sub disputed ${st.answer.disputed_line ? `"${st.answer.disputed_line}"` : 'a line'}: ${st.answer.note ?? ''}`) : "The sub hasn't answered for these dates yet."}</p>
         </div>
       ) : null}
       {/* Rare and it moves their lots back: last in the row, with the app's own dialog. */}
